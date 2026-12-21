@@ -15,8 +15,13 @@ function createDriveSync({accessToken,fetchImpl=fetch}={}){
   }
   async function listBlobs(){
     const q=encodeURIComponent("name contains '.pv96' and trashed=false");
-    const res=await checked(await fetchImpl(`${API}/files?spaces=appDataFolder&q=${q}&fields=files(id,name,size,modifiedTime)&pageSize=1000`,{headers}));
-    return (await res.json()).files||[];
+    const files=[];let pageToken='';
+    do{
+      const token=pageToken?`&pageToken=${encodeURIComponent(pageToken)}`:'';
+      const res=await checked(await fetchImpl(`${API}/files?spaces=appDataFolder&q=${q}&fields=nextPageToken,files(id,name,size,modifiedTime)&pageSize=1000${token}`,{headers}));
+      const page=await res.json();files.push(...(page.files||[]));pageToken=page.nextPageToken||'';
+    }while(pageToken);
+    return files;
   }
   async function downloadBlob(fileId){
     const res=await checked(await fetchImpl(`${API}/files/${encodeURIComponent(fileId)}?alt=media`,{headers}));

@@ -33,4 +33,10 @@ assert.equal((await drive.downloadBlob('drive-file-1')).byteLength,packed.blob.b
 assert.equal(await drive.deleteBlob('drive-file-1'),true);
 await assert.rejects(()=>drive.uploadBlob('family-secret.jpg',new Blob(['x'])),/Only random-name/);
 assert.match(calls[0].url,/uploadType=multipart/);
-console.log('Photo Vault 96 tests: 15/15 PASS');
+let page=0;
+const pagedDrive=createDriveSync({accessToken:'test-token',fetchImpl:async()=>({ok:true,json:async()=>(++page===1?{nextPageToken:'next',files:[{id:'1',name:'a.pv96'}]}:{files:[{id:'2',name:'b.pv96'}]})})});
+assert.equal((await pagedDrive.listBlobs()).length,2);
+assert.match(js,/vault-key/);
+assert.match(js,/revokeObjectURL/);
+assert.doesNotMatch(js,/tayyar|nahi|dobara|Sirf/);
+console.log('Photo Vault 96 tests: 19/19 PASS');
