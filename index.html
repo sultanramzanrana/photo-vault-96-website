@@ -9,18 +9,21 @@
 <body>
 <header>
   <div class="brand">Photo Vault <span>96</span></div>
-  <button id="unlockBtn">Sign in with device / fingerprint</button>
+  <span id="protectionStatus" class="pill">96 Protected · Locked</span><button id="unlockBtn">Sign in with device / fingerprint</button>
 </header>
 <main>
   <section class="hero">
     <h1>Your photos. Your vault.</h1>
-    <p>Your Google Drive stores only encrypted .pv96 blobs. Google cannot read your photos, filenames, albums or thumbnails.</p>
+    <p>Your data, under your protection. Google Drive is storage only and receives encrypted .pv96 files it cannot read.</p><div class="status-grid"><div><strong>96 Security Pass</strong><span id="securityStatus">Device authorization required</span></div><div><strong>Encrypted cloud storage</strong><span id="driveStatus">Google Drive · Not connected</span></div></div>
     <button id="driveBtn">Connect Google Drive</button>
     <label class="upload">Upload photos/videos
       <input id="fileInput" type="file" accept="image/*,video/*" multiple hidden>
     </label>
     <p id="status" role="status">Prototype locked. Sign in to open the vault.</p>
   </section>
+  <nav class="tabs" aria-label="Vault"><button data-view="all">Home</button><button data-view="albums">Albums</button><button data-view="favourites">Favourites</button><button data-view="settings">Settings</button></nav>
+  <section id="albumCards" class="album-cards" aria-label="Your albums"></section>
+  <section id="settingsPanel" class="hero" hidden><h2>Settings</h2><p>Dark professional theme. Delete, share and original download require fresh 96 approval.</p></section>
   <section class="toolbar">
     <input id="search" type="search" placeholder="Search name or date (YYYY-MM-DD)">
     <select id="albumFilter">
