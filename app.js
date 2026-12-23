@@ -1,5 +1,5 @@
 const $=id=>document.getElementById(id);
-let key=null,items=[],pendingGate=null,drive=null,previewUrls=[],queue=PV96Vault.createQueue(),audit=PV96Vault.createAuditLog();
+let key=null,items=[],pendingGate=null,drive=null,previewUrls=[],viewerItem=null,viewerUrl=null,queue=PV96Vault.createQueue(),audit=PV96Vault.createAuditLog();
 const status=t=>$('status').textContent=t;
 const esc=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const fmtBytes=n=>n<1024?`${n} B`:n<1048576?`${(n/1024).toFixed(1)} KB`:`${(n/1048576).toFixed(1)} MB`;
@@ -40,27 +40,30 @@ async function render(){previewUrls.forEach(u=>URL.revokeObjectURL(u));previewUr
  const q=$('search').value.toLowerCase(),album=$('albumFilter').value,g=$('gallery');g.innerHTML='';
  for(const item of items.sort((a,b)=>b.metadata.created-a.metadata.created)){const m=item.metadata;if(album==='favourites'&&!m.favourite)continue;if(album!=='all'&&album!=='favourites'&&m.album!==album)continue;
   const date=new Date(m.created).toISOString().slice(0,10);if(q&&!m.name.toLowerCase().includes(q)&&!date.includes(q))continue;
-  const url=URL.createObjectURL(new Blob([item.data],{type:m.type}));previewUrls.push(url);const card=document.createElement('article');card.className='col-6 col-md-6 col-lg-4';
-  card.innerHTML=`<div class="card vault-card h-100"><div class="vault-media">${m.type.startsWith('video')?`<video controls preload="metadata" src="${url}"></video><span class="vault-badge">▶ Video · Private</span>`:`<img alt="" loading="lazy" src="${url}"><span class="vault-badge">96 Private</span>`}</div><div class="card-body vault-body"><strong class="vault-title"></strong><small class="vault-meta">${date} · <span class="vault-album">${esc(m.album)}</span></small><div class="vault-actions"><button class="vault-open" data-a="open">Open</button><button data-a="fav" aria-label="Favourite">${m.favourite?'★':'☆'}</button><button data-a="download">Download</button><button data-a="share">Share</button><button data-a="export">Save backup</button><button class="vault-delete" data-a="delete">Delete</button></div><div class="vault-move"><select data-move aria-label="Move to album"><option value="family">Family</option><option value="travel">Travel</option><option value="work">Work</option></select><button data-a="move">Move</button></div></div></div>`;
-  card.querySelector('strong').textContent=m.name;card.querySelector('[data-move]').value=m.album;card.querySelectorAll('button').forEach(b=>b.onclick=()=>action(b.dataset.a,item,url,card));g.append(card)}
- renderAlbums();renderSummary();if(!g.children.length)g.innerHTML='<div class="col-12"><div class="vault-empty"><div class="vault-empty-mark">96</div><h2>Your premium vault is ready</h2><p>Upload your first photo or video to keep it private.</p></div></div>'}
+  const url=URL.createObjectURL(new Blob([item.data],{type:m.type}));previewUrls.push(url);const cell=document.createElement('div');cell.className='col-4 col-md-3 col-lg-2';
+  const open=document.createElement('button');open.className='gallery-item';open.setAttribute('aria-label',`Open ${m.name}`);
+  open.innerHTML=m.type.startsWith('video')?`<video muted preload="metadata" src="${url}"></video>`:`<img alt="" loading="lazy" src="${url}">`;
+  open.onclick=()=>action('open',item,url);cell.append(open);g.append(cell)}
+ renderAlbums();renderSummary();if(!g.children.length)g.innerHTML='<p class="col-12 gallery-empty">Upload your first photo or video to keep it private.</p>'}
 function renderAlbums(){const counts={family:0,travel:0,work:0,favourites:0};items.forEach(i=>{if(counts[i.metadata.album]!==undefined)counts[i.metadata.album]++;if(i.metadata.favourite)counts.favourites++});$('albumCards').innerHTML=Object.entries(counts).map(([name,count])=>`<div class="col-12 col-md-6 col-lg-3"><button data-album="${name}">${name[0].toUpperCase()+name.slice(1)}<span>${count} item(s)</span></button></div>`).join('');document.querySelectorAll('[data-album]').forEach(b=>b.onclick=()=>{$('albumFilter').value=b.dataset.album;render()})}
 function gate(name){return new Promise(resolve=>{pendingGate=resolve;$('gateText').textContent=`Please confirm to ${name.toLowerCase()}.`;$('gate').showModal()})}
-async function action(a,item,url,card){try{
- if(a==='open'){$('viewerBody').innerHTML=item.metadata.type.startsWith('video')?`<video controls autoplay src="${url}"></video>`:`<img alt="" src="${url}">`;$('viewerName').textContent=item.metadata.name;$('viewer').showModal();return}
- if(a==='fav'){item.metadata.favourite=!item.metadata.favourite;await saveItem(item);return load()}
- if(a==='move'){item.metadata.album=card.querySelector('[data-move]').value;await saveItem(item);status(`Moved to ${item.metadata.album}.`);return load()}
+async function action(a,item,url){try{
+ if(a==='open'){viewerItem=item;viewerUrl=url;$('viewerBody').innerHTML=item.metadata.type.startsWith('video')?`<video controls autoplay src="${url}"></video>`:`<img alt="" src="${url}">`;$('viewerName').textContent=item.metadata.name;$('viewerMove').value=item.metadata.album;document.querySelector('[data-viewer-action="fav"]').textContent=item.metadata.favourite?'★':'☆';$('viewer').showModal();return}
+ if(a==='fav'){item.metadata.favourite=!item.metadata.favourite;await saveItem(item);closeViewer();return load()}
+ if(a==='move'){item.metadata.album=$('viewerMove').value;await saveItem(item);status(`Moved to ${item.metadata.album}.`);closeViewer();return load()}
  if(!await gate(a[0].toUpperCase()+a.slice(1)))return;await logAudit(a,item.driveName);
- if(a==='delete'){if(drive&&item.driveId)await drive.deleteBlob(item.driveId);await store('readwrite',s=>s.delete(item.id));queue.markDone(item.id);await store('readwrite',s=>s.delete(item.id),'queue');renderQueue();status('Removed from your vault.');return load()}
+ if(a==='delete'){if(drive&&item.driveId)await drive.deleteBlob(item.driveId);await store('readwrite',s=>s.delete(item.id));queue.markDone(item.id);await store('readwrite',s=>s.delete(item.id),'queue');renderQueue();status('Removed from your vault.');closeViewer();return load()}
  if(a==='download'){const link=document.createElement('a');link.href=url;link.download=item.metadata.name;link.click()}
  if(a==='export'){const packed=await PV96.pack(item.metadata,item.data,key);const u=URL.createObjectURL(new Blob([packed.blob],{type:'application/octet-stream'}));const link=document.createElement('a');link.href=u;link.download=packed.driveName;link.click();setTimeout(()=>URL.revokeObjectURL(u),1000);status('Backup saved. Keep it somewhere safe.')}
  if(a==='share'){if(navigator.share)await navigator.share({title:item.metadata.name,text:'Shared from Photo Vault 96'});else status('Sharing is not available in this browser.')}
  }catch(e){status(`Action failed: ${e.message}`)}}
 $('unlockBtn').onclick=async()=>{try{if(!key)await makeKey();$('unlockBtn').textContent='Vault unlocked ✓';$('lockBtn').hidden=false;$('protectionStatus').textContent='96 Protected · Unlocked';$('securityStatus').textContent='Unlocked';queue=PV96Vault.createQueue(await store('readonly',s=>s.getAll(),'queue'));audit=PV96Vault.createAuditLog(await store('readonly',s=>s.getAll(),'audit'));renderQueue();status('Welcome back. Your vault is open.');await load()}catch(e){status(`Could not open the vault: ${e.message}`)}};
 $('lockBtn').onclick=()=>{previewUrls.forEach(u=>URL.revokeObjectURL(u));previewUrls=[];items=[];key=null;drive=null;
- $('gallery').innerHTML='';$('albumCards').innerHTML='';$('search').value='';$('viewerBody').innerHTML='';if($('viewer').open)$('viewer').close();
+ $('gallery').innerHTML='';$('albumCards').innerHTML='';$('search').value='';closeViewer();
  $('lockBtn').hidden=true;$('unlockBtn').textContent='Unlock vault';$('protectionStatus').textContent='96 Protected · Locked';$('securityStatus').textContent='Locked until you unlock it';$('driveBtn').textContent='Connect storage';$('driveStatus').textContent='Storage · Not connected';renderSummary();status('Vault locked.')};
-$('viewerClose').onclick=()=>{$('viewerBody').innerHTML='';$('viewer').close()};
+function closeViewer(){$('viewerBody').innerHTML='';viewerItem=null;viewerUrl=null;if($('viewer').open)$('viewer').close()}
+$('viewerClose').onclick=closeViewer;
+document.querySelectorAll('[data-viewer-action]').forEach(b=>b.onclick=()=>{if(viewerItem)action(b.dataset.viewerAction,viewerItem,viewerUrl)});
 window.addEventListener('online',()=>{renderNetwork();flushQueue()});window.addEventListener('offline',renderNetwork);renderNetwork();
 $('driveBtn').onclick=()=>{const clientId=window.PV96_CONFIG?.googleClientId;
  if(!clientId){status('Storage connection is not available yet.');return}

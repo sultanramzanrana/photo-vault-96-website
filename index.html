@@ -58,10 +58,28 @@
       <div class="col-12 col-md-3"><select id="albumSelect" class="form-select" aria-label="Upload album"><option value="family">Upload to Family</option><option value="travel">Upload to Travel</option><option value="work">Upload to Work</option></select></div>
     </div>
   </section>
-  <section id="gallery" class="gallery row g-3" aria-live="polite"></section>
+  <section class="gallery-wrap" aria-label="Your photos and videos">
+    <div class="gallery-top">Protected by 96</div>
+    <section id="gallery" class="gallery row g-2" aria-live="polite"></section>
+  </section>
 </main>
 <footer class="container-fluid text-center">Photo Vault 96 · <a href="privacy.html">Privacy</a> · <a href="terms.html">Terms</a></footer>
-<dialog id="viewer"><div id="viewerBody"></div><p id="viewerName"></p><button id="viewerClose" class="btn btn-warning">Close</button></dialog>
+<dialog id="viewer">
+  <div id="viewerBody"></div>
+  <p id="viewerName"></p>
+  <div class="viewer-actions">
+    <button data-viewer-action="fav" aria-label="Favourite">☆</button>
+    <button data-viewer-action="download">Download</button>
+    <button data-viewer-action="share">Share</button>
+    <button data-viewer-action="export">Save backup</button>
+    <button data-viewer-action="delete" class="viewer-delete">Delete</button>
+  </div>
+  <div class="viewer-move">
+    <select id="viewerMove" aria-label="Move to album"><option value="family">Family</option><option value="travel">Travel</option><option value="work">Work</option></select>
+    <button data-viewer-action="move">Move</button>
+  </div>
+  <button id="viewerClose" class="btn btn-warning">Close</button>
+</dialog>
 <dialog id="gate"><h2>Confirm it is you</h2><p id="gateText">Please confirm to continue.</p><button id="gateApprove" class="btn btn-warning">Confirm</button> <button id="gateCancel" class="btn btn-outline-light">Cancel</button></dialog>
 <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/js/bootstrap.bundle.min.js"></script>
 <script src="https://accounts.google.com/gsi/client" async defer></script>

@@ -70,8 +70,8 @@ assert.match(html,/id="vaultSummary"/);
 assert.match(html,/id="networkStatus"/);
 assert.match(html,/id="viewer"/);
 assert.match(js,/duplicate\(s\) skipped/);
-assert.match(js,/data-move/);
-assert.match(js,/Save backup/);
+assert.match(js,/viewerMove/);
+assert.match(html,/Save backup/);
 assert.match(js,/Vault locked/);
 assert.match(js,/addEventListener\('offline'/);
 assert.match(js,/renderSummary/);
@@ -179,22 +179,22 @@ for(const page of [html,privacy,terms]){
 }
 assert.match(html,/col-12 col-md-4/);
 assert.match(html,/col-6 col-md-3/);
-assert.match(html,/id="gallery" class="gallery row g-3"/);
+assert.match(html,/id="gallery" class="gallery row g-2"/);
 assert.match(html,/id="albumCards" class="album-cards row g-3"/);
-assert.match(js,/col-6 col-md-6 col-lg-4/);
+assert.match(js,/col-4 col-md-3 col-lg-2/);
 assert.match(js,/col-12 col-md-6 col-lg-3/);
 assert.match(css,/Bootstrap 5 12-column grid/);
 assert.doesNotMatch(css,/\.gallery\{[^}]*grid-template-columns/);
-/* Premium gallery */
-assert.match(js,/vault-card/);
-assert.match(js,/vault-media/);
-assert.match(js,/96 Private/);
-assert.match(js,/vault-empty/);
-assert.match(js,/Your premium vault is ready/);
-assert.match(css,/aspect-ratio:4\/3/);
-assert.match(css,/\.vault-card:hover/);
-assert.match(css,/translateY\(-5px\)/);
-assert.match(css,/\.vault-empty-mark/);
+/* Clean gallery: data only, no cards */
+assert.match(html,/Protected by 96/);
+assert.match(html,/gallery-top/);
+assert.match(js,/gallery-item/);
+assert.doesNotMatch(js,/vault-card|card-body|vault-badge/);
+assert.match(html,/data-viewer-action="delete"/);
+assert.match(html,/id="viewerMove"/);
+assert.match(js,/data-viewer-action/);
+assert.match(css,/\.gallery-item\{/);
+assert.match(css,/aspect-ratio:1\/1/);
 /* Customer language only */
 for(const page of [html,privacy,terms]){
  assert.doesNotMatch(page,/prototype|\.pv96|blob|OAuth|client ID|MSR 4096|production-readiness|repository/i);
