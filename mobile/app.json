@@ -9,11 +9,13 @@
       "permissions": [
         "android.permission.USE_BIOMETRIC",
         "android.permission.USE_FINGERPRINT",
-        "android.permission.RECORD_AUDIO",
         "android.permission.READ_MEDIA_IMAGES",
         "android.permission.READ_MEDIA_VIDEO"
       ],
-      "versionCode": 2
+      "versionCode": 3,
+      "blockedPermissions": [
+        "android.permission.RECORD_AUDIO"
+      ]
     },
     "icon": "./assets/icon.png",
     "ios": {
@@ -46,7 +48,8 @@
           "savePhotosPermission": "Remove originals after they are safely in your vault."
         }
       ],
-      "expo-video"
+      "expo-video",
+      "./plugins/withOptimizedAndroid"
     ],
     "scheme": "photovault96",
     "slug": "photo-vault-96",
@@ -56,12 +59,13 @@
       "resizeMode": "contain"
     },
     "userInterfaceStyle": "dark",
-    "version": "1.1.1",
+    "version": "1.1.2",
     "extra": {
       "eas": {
         "projectId": "053794a1-4628-4d81-b191-0210492f2bae"
       }
     },
-    "owner": "sultanramzanrana"
+    "owner": "sultanramzanrana",
+    "jsEngine": "hermes"
   }
 }
