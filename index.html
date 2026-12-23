@@ -2,6 +2,7 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
+<meta name="referrer" content="no-referrer">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Photo Vault 96</title>
 <link rel="stylesheet" href="styles.css">
@@ -25,15 +26,15 @@
   <section id="albumCards" class="album-cards" aria-label="Your albums"></section>
   <section id="settingsPanel" class="hero" hidden><h2>Settings</h2><p>Dark professional theme. Delete, share and original download require fresh 96 approval.</p></section>
   <section class="toolbar">
-    <input id="search" type="search" placeholder="Search name or date (YYYY-MM-DD)">
-    <select id="albumFilter">
+    <input id="search" aria-label="Search vault" type="search" placeholder="Search name or date (YYYY-MM-DD)">
+    <select id="albumFilter" aria-label="Filter by album">
       <option value="all">All albums</option>
       <option value="family">Family</option>
       <option value="travel">Travel</option>
       <option value="work">Work</option>
       <option value="favourites">Favourites</option>
     </select>
-    <select id="albumSelect">
+    <select id="albumSelect" aria-label="Upload album">
       <option value="family">Upload to Family</option>
       <option value="travel">Upload to Travel</option>
       <option value="work">Upload to Work</option>

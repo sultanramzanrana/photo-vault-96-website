@@ -52,4 +52,7 @@ await assert.rejects(()=>PV96.unpack(tampered.buffer,vaultKey));
 const wrongKek=await crypto.subtle.generateKey({name:'AES-KW',length:256},false,['wrapKey','unwrapKey']);
 await assert.rejects(()=>PV96.unpack(packed.blob,wrongKek));
 assert.equal((await PV96.unpack(packed2.blob,vaultKey)).metadata.thumbnail,'SECRET-THUMBNAIL');
-console.log('Photo Vault 96 tests: 29/29 PASS');
+assert.match(js,/only non-empty photo\/video/);
+assert.match(js,/prototype limit is 100 MB/);
+assert.match(html,/no-referrer/);
+console.log('Photo Vault 96 tests: 32/32 PASS');
