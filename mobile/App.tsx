@@ -264,6 +264,16 @@ export default function App() {
     (filter === 'all' || (filter === 'video') === i.meta.type.startsWith('video')) &&
     (album === 'all' || i.meta.album === album || (album === 'favourites' && i.meta.favourite)) &&
     (!query || i.meta.name.toLowerCase().includes(query.toLowerCase()))), [items, filter, album, query]);
+  const grouped = useMemo(() => {
+    const out: ({ kind: 'date'; label: string } | { kind: 'item'; item: Item })[] = [];
+    let last = '';
+    for (const item of visible) {
+      const label = new Date(item.meta.created).toLocaleDateString(undefined, { year: 'numeric', month: 'long', day: 'numeric' });
+      if (label !== last) { last = label; out.push({ kind: 'date', label }); }
+      out.push({ kind: 'item', item });
+    }
+    return out;
+  }, [visible]);
   const photos = items.filter(i => !i.meta.type.startsWith('video')).length;
   const videos = items.length - photos;
   const cols = columnsFor(width);
@@ -328,16 +338,22 @@ export default function App() {
             </View>)}
           </>}
           <Text style={styles.body}>{selected.size} selected</Text>
-          {selected.size > 0 && <Pressable onPress={() => setSelected(new Set())}><Text style={styles.green}>Clear selection</Text></Pressable>}
+          {selected.size > 0 && <View style={styles.row}>
+            <Pressable onPress={() => setSelected(new Set())}><Text style={styles.green}>Clear selection</Text></Pressable>
+            <Pressable onPress={async () => { for (const i of items.filter(i => selected.has(i.id))) await rewriteItem(i, { ...i.meta, favourite: true }); setSelected(new Set()); }}><Text style={styles.green}>Favourite selected</Text></Pressable>
+            <Pressable onPress={async () => { for (const i of items.filter(i => selected.has(i.id))) await FileSystem.deleteAsync(VAULT_DIR + i.file, { idempotent: true }); setSelected(new Set()); const kek = kekRef.current; if (kek) await loadItems(kek); }}><Text style={styles.green}>Delete selected</Text></Pressable>
+          </View>}
         </View>
-        <FlatList key={cols} data={visible} numColumns={cols} keyExtractor={i => i.id} contentContainerStyle={{ paddingHorizontal: 12, paddingBottom: 90 }}
+        <FlatList key={cols} data={grouped} numColumns={cols} keyExtractor={(row, idx) => row.kind === 'date' ? `date-${row.label}-${idx}` : row.item.id} contentContainerStyle={{ paddingHorizontal: 12, paddingBottom: 90 }}
           ListEmptyComponent={<Text style={styles.status}>Your vault is ready. Import your first photo or video.</Text>}
-          renderItem={({ item }) => (
-            <Pressable style={{ width: size, height: size, margin: 2, backgroundColor: '#13271c' }} onPress={() => openViewer(item)} onLongPress={() => setSelected(prev => { const n = new Set(prev); n.has(item.id) ? n.delete(item.id) : n.add(item.id); return n; })}>
-              {item.uri ? <Image source={{ uri: item.uri }} style={styles.media} /> : <Text style={styles.videoBig}>▶</Text>}
-              {selected.has(item.id) && <Text style={styles.check}>✓</Text>}
-              {item.meta.favourite && <Text style={styles.fav}>★</Text>}
-              {item.meta.type.startsWith('video') && <Text style={styles.videoLabel}>▶ {item.meta.duration ? `${Math.floor(item.meta.duration / 60)}:${String(item.meta.duration % 60).padStart(2, '0')}` : ''}</Text>}
+          renderItem={({ item: row }) => row.kind === 'date'
+            ? <Text style={[styles.h2, { width: width - 24, paddingVertical: 8 }]}>{row.label}</Text>
+            : (
+            <Pressable style={{ width: size, height: size, margin: 2, backgroundColor: '#13271c' }} onPress={() => openViewer(row.item)} onLongPress={() => setSelected(prev => { const n = new Set(prev); n.has(row.item.id) ? n.delete(row.item.id) : n.add(row.item.id); return n; })}>
+              {row.item.uri ? <Image source={{ uri: row.item.uri }} style={styles.media} /> : <Text style={styles.videoBig}>▶</Text>}
+              {selected.has(row.item.id) && <Text style={styles.check}>✓</Text>}
+              {row.item.meta.favourite && <Text style={styles.fav}>★</Text>}
+              {row.item.meta.type.startsWith('video') && <Text style={styles.videoLabel}>▶ {row.item.meta.duration ? `${Math.floor(row.item.meta.duration / 60)}:${String(row.item.meta.duration % 60).padStart(2, '0')}` : ''}</Text>}
             </Pressable>
           )} />
       </>}
@@ -350,7 +366,7 @@ export default function App() {
           <Text style={styles.status}>{viewer.meta.name}</Text>
           <View style={styles.row}>
             <Pressable style={styles.secondary} onPress={async () => { await rewriteItem(viewer, { ...viewer.meta, favourite: !viewer.meta.favourite }); closeViewer(); }}><Text style={styles.secondaryText}>{viewer.meta.favourite ? '★ Favourite' : '☆ Favourite'}</Text></Pressable>
-            <Pressable style={styles.secondary} onPress={() => exportItem(viewer)}><Text style={styles.secondaryText}>Save encrypted backup</Text></Pressable>
+            <Pressable style={styles.secondary} onPress={() => exportItem(viewer)}><Text style={styles.secondaryText}>Share encrypted backup</Text></Pressable>
             <Pressable style={styles.secondary} onPress={async () => { await FileSystem.deleteAsync(VAULT_DIR + viewer.file, { idempotent: true }); const kek = kekRef.current; closeViewer(); if (kek) await loadItems(kek); }}><Text style={styles.secondaryText}>Delete</Text></Pressable>
           </View>
           <View style={styles.row}>{albums.map(a => <Pressable key={a.id} style={styles.chip} onPress={async () => { await rewriteItem(viewer, { ...viewer.meta, album: a.id }); closeViewer(); setStatus(`Moved to ${a.name}.`); }}><Text style={styles.chipText}>Move: {a.name}</Text></Pressable>)}</View>
