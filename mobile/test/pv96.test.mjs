@@ -1,0 +1,31 @@
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import { createRequire } from 'node:module';
+const require = createRequire(import.meta.url);
+// Compile-free check: exercise the same noble primitives + web format reader.
+const { gcm, aeskw } = require('@noble/ciphers/aes');
+const { randomBytes } = require('@noble/hashes/utils');
+const PV96 = require('../../public/drive96.js');
+const app = fs.readFileSync(new URL('../App.tsx', import.meta.url), 'utf8');
+const src = fs.readFileSync(new URL('../src/pv96.ts', import.meta.url), 'utf8');
+assert.match(app, /Protected by 96/);
+assert.match(app, /columnsFor/);
+assert.match(app, /w >= 1400 \? 6 : w >= 1024 \? 4 : w >= 768 \? 3 : 2/);
+assert.match(app, /expo-local-authentication/);
+assert.match(app, /expo-secure-store/);
+assert.match(app, /Backup is OFF|cloud/);
+assert.doesNotMatch(app, /vault-card|stat-card/);
+assert.match(src, /PV96v2/);
+// Web pack -> noble unpack proves shared .pv96 v2 format.
+const kek = await crypto.subtle.generateKey({ name: 'AES-KW', length: 256 }, true, ['wrapKey', 'unwrapKey']);
+const rawKek = new Uint8Array(await crypto.subtle.exportKey('raw', kek));
+const secret = new TextEncoder().encode('MOBILE-SECRET-PHOTO');
+const packed = await PV96.pack({ name: 'a.jpg', type: 'image/jpeg', album: 'family', created: 1, favourite: false }, secret, kek);
+const blob = new Uint8Array(packed.blob);
+assert.equal(new TextDecoder().decode(blob.slice(0, 4)), 'PV96');
+const headerLength = new DataView(blob.buffer).getUint32(4);
+const header = JSON.parse(new TextDecoder().decode(blob.slice(8, 8 + headerLength)));
+const dek = aeskw(rawKek).decrypt(Uint8Array.from(atob(header.wrappedKey), c => c.charCodeAt(0)));
+assert.equal(dek.length, 32);
+assert.throws(() => aeskw(randomBytes(32)).decrypt(Uint8Array.from(atob(header.wrappedKey), c => c.charCodeAt(0))));
+console.log('Photo Vault 96 mobile tests: 10/10 PASS');

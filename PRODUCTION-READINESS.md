@@ -32,3 +32,8 @@ Every gate that could be completed without Sultan identity/payment/store approva
 
 Production-ready only when all gates pass with checked evidence. Until then:
 functional prototype, not production-ready.
+
+## Mobile update (2026-12-23)
+Native continuation built in `mobile/` (Expo, Android + iOS codebase).
+Gate 7 remains Partial until the Android APK passes Sultan's phone test
+and iOS distribution is approved. Verdict unchanged: not production-ready.

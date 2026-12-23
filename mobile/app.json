@@ -1,0 +1,56 @@
+{
+  "expo": {
+    "android": {
+      "adaptiveIcon": {
+        "backgroundColor": "#050807",
+        "foregroundImage": "./assets/icon.png"
+      },
+      "package": "com.msr4096.photovault96",
+      "permissions": [
+        "android.permission.USE_BIOMETRIC",
+        "android.permission.USE_FINGERPRINT",
+        "android.permission.RECORD_AUDIO"
+      ]
+    },
+    "icon": "./assets/icon.png",
+    "ios": {
+      "bundleIdentifier": "com.msr4096.photovault96",
+      "infoPlist": {
+        "NSFaceIDUsageDescription": "Unlock your private vault.",
+        "NSPhotoLibraryUsageDescription": "Choose photos and videos to move into your private vault."
+      },
+      "supportsTablet": true
+    },
+    "name": "Photo Vault 96",
+    "orientation": "portrait",
+    "plugins": [
+      [
+        "expo-image-picker",
+        {
+          "photosPermission": "Choose photos and videos to move into your private vault."
+        }
+      ],
+      [
+        "expo-local-authentication",
+        {
+          "faceIDPermission": "Unlock your private vault."
+        }
+      ]
+    ],
+    "scheme": "photovault96",
+    "slug": "photo-vault-96",
+    "splash": {
+      "backgroundColor": "#050807",
+      "image": "./assets/logo.png",
+      "resizeMode": "contain"
+    },
+    "userInterfaceStyle": "dark",
+    "version": "1.0.0",
+    "extra": {
+      "eas": {
+        "projectId": "053794a1-4628-4d81-b191-0210492f2bae"
+      }
+    },
+    "owner": "sultanramzanrana"
+  }
+}

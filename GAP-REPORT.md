@@ -84,3 +84,13 @@ Exact acceptance count: **Pass 10, Partial 11, Missing 3** (002, 015, 022).
 ## Release blockers
 
 Native Android/iOS security engine, Android Keystore/StrongBox, iOS Keychain/Secure Enclave, BiometricPrompt/LocalAuthentication, MediaStore/Photos original deletion, SQLCipher/private sandbox, streaming video, crash journal, real 96 Security Pass, lost-device recovery, independent audit, Sultan phone/airplane-mode test, store/legal approval.
+
+## Mobile continuation (2026-12-23)
+- Expo/React Native app added in `mobile/` (Android + iOS one codebase):
+  Welcome, Unlock (PIN + biometric), Home, Gallery, Albums, Import,
+  Security, Settings; no-card gallery, Protected by 96, 2/3/4/6 grid.
+- Same `.pv96` v2 format, verified import, cloud OFF, no auto sync.
+- Key in OS secure store; custom StrongBox/Secure Enclave module, native
+  original deletion, real MSR 4096 authorization still pending.
+- Android preview APK build started on free EAS route; iOS build blocked
+  on Apple Developer account/payment decision.
