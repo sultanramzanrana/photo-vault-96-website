@@ -202,5 +202,9 @@ for(const page of [html,privacy,terms]){
 assert.match(html,/Connect storage/);
 assert.match(html,/Restore backup/);
 assert.doesNotMatch(js,/Prototype unlocked|OAuth client ID|Encrypted Drive blob|fresh MSR/);
-console.log('Photo Vault 96 tests: 133/133 PASS');
+assert.match(html,/logo-96\.svg/);
+assert.match(html,/favicon\.svg/);
+assert.match(css,/brand-logo/);
+assert.match(css,/#00e65a/);
+console.log('Photo Vault 96 tests: 137/137 PASS');
 
