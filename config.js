@@ -5,5 +5,9 @@ window.PV96_CONFIG={
   // writers stay on v2 until every device is updated. Flip only then.
   pv96WriteVersion:2,
   hybridApproval:false,
-  hybridRecovery:false
+  hybridRecovery:false,
+  // MSR 4096 fresh approval. Off until the owner connects their 96
+  // account in Security; then sensitive actions fail closed without it.
+  msr96ApiBase:'https://msr4096.com',
+  msr96Approval:false
 };

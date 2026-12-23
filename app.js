@@ -87,12 +87,16 @@ function renderAlbums(){const counts={favourites:0};albums.forEach(a=>counts[a.i
  document.querySelectorAll('[data-delete-album]').forEach(b=>b.onclick=async()=>{if(albums.length<=1){status('Keep at least one album.');return}const id=b.dataset.deleteAlbum;const fallback=albums.find(a=>a.id!==id).id;
   for(const item of items.filter(i=>i.metadata.album===id)){item.metadata.album=fallback;await saveItem(item)}
   albums=albums.filter(a=>a.id!==id);await saveAlbums();status('Album deleted. Its photos were moved, not deleted.');await load()})}
-function gate(name){return new Promise(resolve=>{pendingGate=resolve;$('gateText').textContent=`Please confirm to ${name.toLowerCase()}.`;$('gate').showModal()})}
+async function gate(name,target){const action=name.toLowerCase().replace(/\s+/g,'-');
+ if(settings.msr96Approval){try{const client=PV96MSR96.createClient({apiBase:window.PV96_CONFIG?.msr96ApiBase,username:settings.msr96Username});
+  await client.freshApproval(action==='recovery-phrase-creation'?'recovery':action,target);return true}
+  catch(e){status('96 approval did not complete. Nothing was changed.');return false}}
+ return new Promise(resolve=>{pendingGate=resolve;$('gateText').textContent=`Please confirm to ${name.toLowerCase()}.`;$('gate').showModal()})}
 async function action(a,item,url){try{if(!key){status('Unlock your vault first.');return}
  if(a==='open'){viewerItem=item;viewerUrl=url;$('viewerBody').innerHTML=item.metadata.type.startsWith('video')?`<video controls autoplay src="${url}"></video>`:`<img alt="" src="${url}">`;$('viewerName').textContent=item.metadata.name;$('viewerMove').value=item.metadata.album;document.querySelector('[data-viewer-action="fav"]').textContent=item.metadata.favourite?'★':'☆';$('viewer').showModal();return}
  if(a==='fav'){item.metadata.favourite=!item.metadata.favourite;await saveItem(item);closeViewer();return load()}
  if(a==='move'){item.metadata.album=$('viewerMove').value;await saveItem(item);status(`Moved to ${albumName(item.metadata.album)}.` );closeViewer();return load()}
- const confirmed=await gate(a[0].toUpperCase()+a.slice(1));if(!PV96Vault.canExport(!!key,confirmed)){status('Cancelled. Nothing was shared or removed.');return}await logAudit(a,item.driveName);
+ const confirmed=await gate(a[0].toUpperCase()+a.slice(1),item.driveName);if(!PV96Vault.canExport(!!key,confirmed)){status('Cancelled. Nothing was shared or removed.');return}await logAudit(a,item.driveName);
  if(a==='delete'){if(drive&&item.driveId)await drive.deleteBlob(item.driveId);await store('readwrite',s=>s.delete(item.id));queue.markDone(item.id);await store('readwrite',s=>s.delete(item.id),'queue');renderQueue();status('Removed from your vault.');closeViewer();return load()}
  if(a==='download'){const link=document.createElement('a');link.href=url;link.download=item.metadata.name;link.click()}
  if(a==='export'){const packed=await PV96.pack(item.metadata,item.data,key);const u=URL.createObjectURL(new Blob([packed.blob],{type:'application/octet-stream'}));const link=document.createElement('a');link.href=u;link.download=packed.driveName;link.click();setTimeout(()=>URL.revokeObjectURL(u),1000);status('Backup saved. Keep it somewhere safe.')}
@@ -124,7 +128,9 @@ document.addEventListener('visibilitychange',()=>{if(document.hidden&&key)armAut
 function renderCloud(){$('cloudBackupToggle').checked=settings.cloudBackup;$('driveBtn').disabled=!settings.cloudBackup;
  $('cloudStatus').textContent=settings.cloudBackup?'Backup: ON':'Backup: OFF';$('driveStatus').textContent=!settings.cloudBackup?'Backup is off. Your photos stay on this device.':drive?'Backup is on · Connected':'Backup is on · Not connected yet'}
 $('cloudBackupToggle').onchange=e=>{settings.cloudBackup=e.target.checked;saveSettings();if(!settings.cloudBackup)drive=null;renderCloud();status(settings.cloudBackup?'Backup is on. Connect storage to finish. Nothing is sent until you connect.':'Backup is off. Nothing will be sent anywhere.')};
-$('autoLockSelect').value=String(settings.autoLockMinutes);
+$('autoLockSelect').value=String(settings.autoLockMinutes);$('msr96Toggle').checked=!!settings.msr96Approval;$('msr96Username').value=settings.msr96Username||'';
+$('msr96Toggle').onchange=e=>{settings.msr96Approval=e.target.checked;settings.msr96Username=$('msr96Username').value.trim().toLowerCase();if(settings.msr96Approval&&!settings.msr96Username){settings.msr96Approval=false;e.target.checked=false;status('Enter your 96 username first.');return}saveSettings();status(settings.msr96Approval?'96 approval is on for protected actions.':'96 approval is off.')};
+$('msr96Username').onchange=e=>{settings.msr96Username=e.target.value.trim().toLowerCase();saveSettings()};
 $('autoLockSelect').onchange=e=>{settings.autoLockMinutes=Number(e.target.value);saveSettings();armAutoLock();status(settings.autoLockMinutes?`Vault will lock after ${settings.autoLockMinutes} minute(s).`:'Automatic lock is off.')};
 renderCloud();
 function closeViewer(){$('viewerBody').innerHTML='';viewerItem=null;viewerUrl=null;if($('viewer').open)$('viewer').close()}
