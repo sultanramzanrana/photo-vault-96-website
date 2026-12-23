@@ -54,14 +54,24 @@
   </section>
   <section class="toolbar">
     <div class="row g-3">
-      <div class="col-12 col-md-6"><input id="search" class="form-control" aria-label="Search vault" type="search" placeholder="Search name or date (YYYY-MM-DD)"></div>
+      <div class="col-12 col-md-6"><input id="search" class="form-control" aria-label="Search vault" type="search" placeholder="Search photos and videos..."></div>
       <div class="col-12 col-md-3"><select id="albumFilter" class="form-select" aria-label="Filter by album"><option value="all">All albums</option><option value="family">Family</option><option value="travel">Travel</option><option value="work">Work</option><option value="favourites">Favourites</option></select></div>
       <div class="col-12 col-md-3"><select id="albumSelect" class="form-select" aria-label="Upload album"><option value="family">Upload to Family</option><option value="travel">Upload to Travel</option><option value="work">Upload to Work</option></select></div>
     </div>
   </section>
   <section class="gallery-wrap" aria-label="Your photos and videos">
     <div class="gallery-top">Protected by 96</div>
-    <section id="gallery" class="gallery row g-2" aria-live="polite"></section>
+    <div class="row g-3 gallery-stats" aria-label="Gallery counts">
+      <div class="col-6"><div class="stat-box"><span>Photos</span><strong id="photoCount">0</strong></div></div>
+      <div class="col-6"><div class="stat-box"><span>Videos</span><strong id="videoCount">0</strong></div></div>
+    </div>
+    <div class="media-filters" role="group" aria-label="Filter photos and videos">
+      <button type="button" class="filter-btn active" data-media-filter="all">All</button>
+      <button type="button" class="filter-btn" data-media-filter="photo">Photos</button>
+      <button type="button" class="filter-btn" data-media-filter="video">Videos</button>
+    </div>
+    <div class="selection-bar"><span><span id="selectedCount">0</span> selected</span><button type="button" id="clearSelection" class="btn btn-sm btn-outline-light">Clear selection</button></div>
+    <section id="gallery" class="gallery row g-3" aria-live="polite"></section>
   </section>
 </main>
 <footer class="container-fluid text-center">Photo Vault 96 · <a href="privacy.html">Privacy</a> · <a href="terms.html">Terms</a></footer>

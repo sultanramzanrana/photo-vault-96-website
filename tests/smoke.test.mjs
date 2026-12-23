@@ -179,9 +179,9 @@ for(const page of [html,privacy,terms]){
 }
 assert.match(html,/col-12 col-md-4/);
 assert.match(html,/col-6 col-md-3/);
-assert.match(html,/id="gallery" class="gallery row g-2"/);
+assert.match(html,/id="gallery" class="gallery row g-3"/);
 assert.match(html,/id="albumCards" class="album-cards row g-3"/);
-assert.match(js,/col-4 col-md-3 col-lg-2/);
+assert.match(js,/col-6 col-md-4 col-lg-3 col-xxl-2 gallery-col/);
 assert.match(js,/col-12 col-md-6 col-lg-3/);
 assert.match(css,/Bootstrap 5 12-column grid/);
 assert.doesNotMatch(css,/\.gallery\{[^}]*grid-template-columns/);
@@ -205,6 +205,28 @@ assert.doesNotMatch(js,/Prototype unlocked|OAuth client ID|Encrypted Drive blob|
 assert.match(html,/logo-96\.svg/);
 assert.match(html,/favicon\.svg/);
 assert.match(css,/brand-logo/);
-assert.match(css,/#00e65a/);
-console.log('Photo Vault 96 tests: 137/137 PASS');
+assert.match(css,/#19c878/);
+
+/* Sultan gallery design: 2/3/4/6, selection, filters, video duration, lazy, real counts */
+assert.doesNotMatch(js,/col-4 col-md-3 col-lg-2/);
+assert.match(html,/data-media-filter="all"/);
+assert.match(html,/data-media-filter="photo"/);
+assert.match(html,/data-media-filter="video"/);
+assert.match(html,/id="selectedCount"/);
+assert.match(html,/id="clearSelection"/);
+assert.match(js,/selected=new Set\(\)/);
+assert.match(js,/media-check/);
+assert.match(css,/\.media-check\{/);
+assert.match(js,/video-label/);
+assert.match(css,/\.video-label\{/);
+assert.match(js,/fmtDuration/);
+assert.match(js,/videoDuration\(file\)/);
+assert.match(js,/img\.loading='lazy'/);
+assert.match(js,/IntersectionObserver/);
+assert.match(html,/id="photoCount"/);
+assert.match(html,/id="videoCount"/);
+assert.match(html,/Search photos and videos/);
+assert.doesNotMatch(html+js,/unsplash|248|sample items/i);
+assert.match(css,/--pv-bg:#080d0b/);
+console.log('Photo Vault 96 tests: 157/157 PASS');
 
