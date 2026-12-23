@@ -290,8 +290,8 @@ assert.match(gap,/PV96-024/);assert.match(gap,/Native Android\/iOS security engi
 
 const logoSvg=fs.readFileSync(new URL('../logo-96.svg',import.meta.url),'utf8');
 assert.match(logoSvg,/data:image\/png;base64,/);
-assert.match(html,/logo-96\.svg\?v=96-2/);
-assert.match(html,/favicon\.svg\?v=96-2/);
+assert.match(html,/logo-96\.svg\?v=96-3/);
+assert.match(html,/favicon\.svg\?v=96-3/);
 const mobileConfig=JSON.parse(fs.readFileSync(new URL('../mobile/app.json',import.meta.url),'utf8'));
 assert.equal(mobileConfig.expo.icon,'./assets/icon.png');
 assert.equal(mobileConfig.expo.splash.image,'./assets/splash.png');
