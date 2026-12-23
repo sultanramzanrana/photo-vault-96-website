@@ -27,7 +27,7 @@
   </section>
   <nav class="tabs" aria-label="Vault"><button data-view="all">Home</button><button data-view="albums">Albums</button><button data-view="favourites">Favourites</button><button data-view="settings">Settings</button></nav>
   <section id="albumCards" class="album-cards" aria-label="Your albums"></section>
-  <section id="settingsPanel" class="hero" hidden><h2>Settings</h2><p>Dark professional theme. Delete, share and original download require fresh 96 approval.</p></section>
+  <section id="settingsPanel" class="hero" hidden><h2>Settings</h2><p>Dark professional theme. Delete, share and original download require fresh 96 approval.</p><p id="queueStatus">Offline queue: 0 encrypted item(s) waiting.</p><p id="auditStatus">Audit log: 0 entr(ies), hash-chained.</p><button id="recoveryBtn">Create recovery phrase</button><p><a href="privacy.html">Privacy</a> · <a href="terms.html">Terms</a></p></section>
   <section class="toolbar">
     <input id="search" aria-label="Search vault" type="search" placeholder="Search name or date (YYYY-MM-DD)">
     <select id="albumFilter" aria-label="Filter by album">
@@ -45,7 +45,7 @@
   </section>
   <section id="gallery" class="gallery" aria-live="polite"></section>
 </main>
-<footer>Photo Vault 96 · Protected by MSR 4096</footer>
+<footer>Photo Vault 96 · Protected by MSR 4096 · <a href="privacy.html">Privacy</a> · <a href="terms.html">Terms</a></footer>
 <dialog id="viewer"><div id="viewerBody"></div><p id="viewerName"></p><button id="viewerClose">Close</button></dialog>
 <dialog id="gate">
   <h2>96 approval required</h2>
@@ -57,6 +57,7 @@
 <script src="config.js"></script>
 <script src="drive96.js"></script>
 <script src="drive-sync.js"></script>
+<script src="vault96.js"></script>
 <script src="app.js"></script>
 </body>
 </html>
