@@ -148,6 +148,9 @@ function normalizeSettings(saved={}){
   return {cloudBackup:saved.cloudBackup===true,autoLockMinutes:mins};
 }
 
-const api={createQueue,tokenState,resolveConflict,generateRecoveryPhrase,createRecoveryPackage,openRecoveryPackage,can,createFamily,createAuditLog,PERMISSIONS,validPin,createPinRecord,verifyPin,pinDelayMs,DEFAULT_SETTINGS,normalizeSettings};
+function canExport(unlocked,confirmed){return unlocked===true&&confirmed===true}
+function hasStorageSpace(usage,quota,needed){if(!quota||quota<=0)return true;return usage+needed<=quota*0.95}
+function isDuplicate(items,contentHash){return !!contentHash&&items.some(i=>(i.metadata||i).contentHash===contentHash)}
+const api={canExport,hasStorageSpace,isDuplicate,createQueue,tokenState,resolveConflict,generateRecoveryPhrase,createRecoveryPackage,openRecoveryPackage,can,createFamily,createAuditLog,PERMISSIONS,validPin,createPinRecord,verifyPin,pinDelayMs,DEFAULT_SETTINGS,normalizeSettings};
 if(typeof module!=='undefined')module.exports=api;root.PV96Vault=api;
 })(typeof window!=='undefined'?window:globalThis);

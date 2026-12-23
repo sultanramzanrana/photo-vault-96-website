@@ -272,5 +272,21 @@ assert.match(arch,/Cloud backup is OFF by default/);
 assert.match(arch,/Local First\. Secure Always/);
 assert.match(spec,/Acceptance tests/);
 assert.match(spec,/FLAG_SECURE/);
-console.log('Photo Vault 96 tests: 197/197 PASS');
+
+// Production spec web-feasible gaps
+for(const id of ['welcomePanel','createVaultBtn','homePanel','homePhotoCount','recentList','albumsPanel','newAlbumName','createAlbumBtn','importProgress','importStates','deviceStatus','keyStatus','settingsStorage','diagnosticsBtn'])assert.match(html,new RegExp(`id="${id}"`));
+assert.match(html,/Create My Vault/);assert.match(html,/Your private world/);assert.match(html,/App version 1\.1/);assert.match(html,/Backup: OFF/);
+assert.match(js,/gallery-date/);assert.match(js,/saveAlbums/);assert.match(js,/__albums__/);assert.match(js,/data-rename-album/);assert.match(js,/data-delete-album/);
+assert.match(js,/importProgress/);assert.match(js,/Checked and saved/);assert.match(js,/hasStorageSpace/);assert.match(js,/Not enough space/);
+assert.equal(V.canExport(true,true),true);assert.equal(V.canExport(false,true),false);assert.equal(V.canExport(true,false),false);
+assert.equal(V.hasStorageSpace(900,1000,100),false);assert.equal(V.hasStorageSpace(100,1000,100),true);
+assert.equal(V.isDuplicate([{metadata:{contentHash:'abc'}}],'abc'),true);assert.equal(V.isDuplicate([{metadata:{contentHash:'abc'}}],'xyz'),false);
+const rotatedKey=await crypto.subtle.generateKey({name:'AES-KW',length:256},false,['wrapKey','unwrapKey']);
+const rewrapped=await PV96.rewrap(packed.blob,vaultKey,rotatedKey);
+assert.equal((await PV96.unpack(rewrapped,rotatedKey)).metadata.name,'family-secret.jpg');
+await assert.rejects(()=>PV96.unpack(rewrapped,vaultKey));
+const gap=fs.readFileSync(new URL('../GAP-REPORT.md',import.meta.url),'utf8');
+assert.match(gap,/PV96-024/);assert.match(gap,/Native Android\/iOS security engine/);
+
+console.log('Photo Vault 96 tests: 221/221 PASS');
 

@@ -22,6 +22,8 @@
   </div>
 </header>
 <main class="container py-4">
+  <section id="welcomePanel" class="hero"><div class="row g-3"><div class="col-12"><p class="eyebrow">YOUR PHOTOS • OUR SECURITY</p><h1>Your private world.</h1><p>Keep your photos and videos protected on your own device.</p><ul><li>Protected storage on this device</li><li>Works without internet</li><li>No backup unless you turn it on</li><li>Move checks each item before it is added</li></ul><p>If this phone is lost or damaged and backup is off, your photos cannot be recovered.</p><button id="createVaultBtn" class="btn btn-warning">Create My Vault</button></div></div></section>
+  <section id="homePanel" class="hero" hidden><div class="row g-3"><div class="col-12"><h2>Home</h2></div><div class="col-6 col-md-3"><div class="stat-box"><span>Photos</span><strong id="homePhotoCount">0</strong></div></div><div class="col-6 col-md-3"><div class="stat-box"><span>Videos</span><strong id="homeVideoCount">0</strong></div></div><div class="col-6 col-md-3"><div class="stat-box"><span>Storage used</span><strong id="homeStorage">0 B</strong></div></div><div class="col-6 col-md-3"><button id="homeLockBtn" class="btn btn-outline-light w-100">Lock vault</button></div><div class="col-12"><h3>Recently added</h3><ul id="recentList"></ul></div><div class="col-4"><button class="btn btn-warning w-100" data-quick="gallery">Gallery</button></div><div class="col-4"><button class="btn btn-warning w-100" data-quick="albums">Albums</button></div><div class="col-4"><button class="btn btn-warning w-100" data-quick="import">Import</button></div></div></section>
   <section class="hero">
     <div class="row g-3">
       <div class="col-12">
@@ -47,7 +49,7 @@
       <div class="col-12"><h2>Import</h2><p>Move photos and videos into your vault. We check each one is safely saved before it is added. This browser cannot remove the original from your gallery, so please remove it yourself if you want only the vault copy.</p></div>
       <div class="col-12 col-md-6"><label class="upload btn btn-warning w-100">Move photos/videos<input id="fileInput" type="file" accept="image/*,video/*" multiple hidden></label></div>
       <div class="col-12 col-md-6"><label class="upload btn btn-warning w-100">Restore backup<input id="importInput" type="file" accept="application/octet-stream" multiple hidden></label></div>
-      <div class="col-12"><p id="importStatus" role="status"></p></div>
+      <div class="col-12"><progress id="importProgress" max="100" value="0" class="w-100"></progress><p id="importStatus" role="status"></p><ul id="importStates"></ul></div>
     </div>
   </section>
   <section id="securityPanel" class="hero" hidden>
@@ -56,7 +58,8 @@
       <div class="col-12 col-md-6"><button id="pinBtn" class="btn btn-warning w-100">Set or change PIN</button></div>
       <div class="col-12 col-md-6"><label class="form-label" for="autoLockSelect">Lock automatically</label><select id="autoLockSelect" class="form-select"><option value="1">After 1 minute</option><option value="5">After 5 minutes</option><option value="15">After 15 minutes</option><option value="0">Never</option></select></div>
     </div>
-  </section>
+  <div class="col-12 col-md-6"><div class="status-box h-100"><strong>This device</strong><span id="deviceStatus">Locked until you unlock it</span></div></div><div class="col-12 col-md-6"><div class="status-box h-100"><strong>Vault protection</strong><span id="keyStatus">Protected on this device</span></div></div><div class="col-12"><p>Recovery words are shown once when you create them. Keep them somewhere safe.</p></div></div></section>
+  <section id="albumsPanel" class="hero" hidden><div class="row g-3"><div class="col-12"><h2>Albums</h2><p>Create your own private collections.</p></div><div class="col-12 col-md-8"><input id="newAlbumName" class="form-control" placeholder="New album name" aria-label="New album name"></div><div class="col-12 col-md-4"><button id="createAlbumBtn" class="btn btn-warning w-100">Create album</button></div><div class="col-12"><div id="albumManage" class="row g-2"></div></div></div></section>
   <section id="albumCards" class="album-cards row g-3" aria-label="Your albums"></section>
   <section id="settingsPanel" class="hero" hidden>
     <div class="row g-3">
@@ -66,7 +69,7 @@
       <div class="col-12 col-md-6"><div class="status-box h-100"><p id="queueStatus">Waiting to save: 0 item(s).</p></div></div>
       <div class="col-12 col-md-6"><div class="status-box h-100"><p id="auditStatus">Recent activity: 0 item(s).</p></div></div>
       <div class="col-12 col-md-6"><button id="recoveryBtn" class="btn btn-warning w-100">Create recovery key</button></div>
-      <div class="col-12 col-md-6"><p><a href="privacy.html">Privacy</a> · <a href="terms.html">Terms</a></p></div>
+      <div class="col-12 col-md-6"><div class="status-box h-100"><strong>Storage used</strong><span id="settingsStorage">Unlock to see storage</span><span>App version 1.1</span><span id="cloudStatus">Backup: OFF</span></div></div><div class="col-12 col-md-6"><button id="diagnosticsBtn" class="btn btn-outline-light w-100">Check my vault</button><p id="diagnosticsStatus" role="status"></p></div><div class="col-12 col-md-6"><p><a href="privacy.html">Privacy</a> · <a href="terms.html">Terms</a></p></div>
     </div>
   </section>
   <section class="toolbar">

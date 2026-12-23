@@ -67,6 +67,16 @@ function isPv96(blob){
   if(!blob||blob.byteLength<8)return false;
   return dec.decode(new Uint8Array(blob).slice(0,4))==='PV96';
 }
-const api={pack,unpack,contentHash,isPv96,DEFAULT_CHUNK};
+async function rewrap(blob,oldVaultKey,newVaultKey){
+  const bytes=new Uint8Array(blob);if(!isPv96(blob))throw new Error('Not a Photo Vault 96 file');
+  const headerLength=new DataView(bytes.buffer,bytes.byteOffset,bytes.byteLength).getUint32(4);
+  const header=JSON.parse(dec.decode(bytes.slice(8,8+headerLength)));
+  const fileKey=await crypto.subtle.unwrapKey('raw',unb64(header.wrappedKey),oldVaultKey,{name:'AES-KW'},{name:'AES-GCM',length:256},true,['encrypt','decrypt']);
+  header.wrappedKey=b64(await crypto.subtle.wrapKey('raw',fileKey,newVaultKey,{name:'AES-KW'}));
+  const nextHeader=enc.encode(JSON.stringify(header));
+  if(nextHeader.length!==headerLength)throw new Error('Key rotation header mismatch');
+  const out=new Uint8Array(bytes);out.set(nextHeader,8);return out.buffer;
+}
+const api={pack,unpack,rewrap,contentHash,isPv96,DEFAULT_CHUNK};
 if(typeof module!=='undefined')module.exports=api;root.PV96=api;
 })(typeof window!=='undefined'?window:globalThis);
