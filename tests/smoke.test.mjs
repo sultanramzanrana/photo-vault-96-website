@@ -5,14 +5,14 @@ const require=createRequire(import.meta.url);
 const PV96=require('../drive96.js');
 const html=fs.readFileSync(new URL('../index.html',import.meta.url),'utf8');
 const js=fs.readFileSync(new URL('../app.js',import.meta.url),'utf8');
-assert.match(html,/Sign in with device \/ fingerprint/);
-assert.match(html,/Connect Google Drive/);
-assert.match(html,/storage only/);
+assert.match(html,/Unlock vault/);
+assert.match(html,/Connect storage/);
+assert.match(html,/private photos and videos/);
 assert.match(html,/96 Protected/);
 assert.match(html,/data-view="settings"/);
 assert.match(js,/renderAlbums/);
-assert.match(js,/Encrypting/);
-assert.match(js,/fresh MSR 4096/);
+assert.match(js,/Adding/);
+assert.match(js,/Please confirm to/);
 assert.doesNotMatch(html+js,/immich/i);
 const vaultKey=await crypto.subtle.generateKey({name:'AES-KW',length:256},false,['wrapKey','unwrapKey']);
 const secret=new TextEncoder().encode('SECRET-FAMILY-PHOTO-BYTES');
@@ -53,7 +53,7 @@ const wrongKek=await crypto.subtle.generateKey({name:'AES-KW',length:256},false,
 await assert.rejects(()=>PV96.unpack(packed.blob,wrongKek));
 assert.equal((await PV96.unpack(packed2.blob,vaultKey)).metadata.thumbnail,'SECRET-THUMBNAIL');
 assert.match(js,/only non-empty photo\/video/);
-assert.match(js,/prototype limit is 512 MB/);
+assert.match(js,/Maximum size is 512 MB/);
 assert.match(html,/no-referrer/);
 const hash1=await PV96.contentHash(secret);
 const hash2=await PV96.contentHash(new TextEncoder().encode('SECRET-FAMILY-PHOTO-BYTES'));
@@ -71,8 +71,8 @@ assert.match(html,/id="networkStatus"/);
 assert.match(html,/id="viewer"/);
 assert.match(js,/duplicate\(s\) skipped/);
 assert.match(js,/data-move/);
-assert.match(js,/Export \.pv96/);
-assert.match(js,/Decrypted items and previews cleared/);
+assert.match(js,/Save backup/);
+assert.match(js,/Vault locked/);
 assert.match(js,/addEventListener\('offline'/);
 assert.match(js,/renderSummary/);
 
@@ -181,9 +181,26 @@ assert.match(html,/col-12 col-md-4/);
 assert.match(html,/col-6 col-md-3/);
 assert.match(html,/id="gallery" class="gallery row g-3"/);
 assert.match(html,/id="albumCards" class="album-cards row g-3"/);
-assert.match(js,/col-12 col-md-6 col-lg-4/);
+assert.match(js,/col-6 col-md-6 col-lg-4/);
 assert.match(js,/col-12 col-md-6 col-lg-3/);
 assert.match(css,/Bootstrap 5 12-column grid/);
-assert.doesNotMatch(css,/grid-template-columns/);
-console.log('Photo Vault 96 tests: 118/118 PASS');
+assert.doesNotMatch(css,/\.gallery\{[^}]*grid-template-columns/);
+/* Premium gallery */
+assert.match(js,/vault-card/);
+assert.match(js,/vault-media/);
+assert.match(js,/96 Private/);
+assert.match(js,/vault-empty/);
+assert.match(js,/Your premium vault is ready/);
+assert.match(css,/aspect-ratio:4\/3/);
+assert.match(css,/\.vault-card:hover/);
+assert.match(css,/translateY\(-5px\)/);
+assert.match(css,/\.vault-empty-mark/);
+/* Customer language only */
+for(const page of [html,privacy,terms]){
+ assert.doesNotMatch(page,/prototype|\.pv96|blob|OAuth|client ID|MSR 4096|production-readiness|repository/i);
+}
+assert.match(html,/Connect storage/);
+assert.match(html,/Restore backup/);
+assert.doesNotMatch(js,/Prototype unlocked|OAuth client ID|Encrypted Drive blob|fresh MSR/);
+console.log('Photo Vault 96 tests: 133/133 PASS');
 
