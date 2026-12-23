@@ -288,5 +288,14 @@ await assert.rejects(()=>PV96.unpack(rewrapped,vaultKey));
 const gap=fs.readFileSync(new URL('../GAP-REPORT.md',import.meta.url),'utf8');
 assert.match(gap,/PV96-024/);assert.match(gap,/Native Android\/iOS security engine/);
 
-console.log('Photo Vault 96 tests: 221/221 PASS');
+const logoSvg=fs.readFileSync(new URL('../logo-96.svg',import.meta.url),'utf8');
+assert.match(logoSvg,/data:image\/png;base64,/);
+assert.match(html,/logo-96\.svg\?v=96-2/);
+assert.match(html,/favicon\.svg\?v=96-2/);
+const mobileConfig=JSON.parse(fs.readFileSync(new URL('../mobile/app.json',import.meta.url),'utf8'));
+assert.equal(mobileConfig.expo.icon,'./assets/icon.png');
+assert.equal(mobileConfig.expo.splash.image,'./assets/splash.png');
+assert.equal(mobileConfig.expo.android.adaptiveIcon.foregroundImage,'./assets/adaptive-icon.png');
+assert.ok(fs.statSync(new URL('../mobile/assets/icon.png',import.meta.url)).size>10000);
+console.log('Photo Vault 96 tests: 229/229 PASS');
 

@@ -3,7 +3,7 @@
     "android": {
       "adaptiveIcon": {
         "backgroundColor": "#050807",
-        "foregroundImage": "./assets/icon.png"
+        "foregroundImage": "./assets/adaptive-icon.png"
       },
       "package": "com.msr4096.photovault96",
       "permissions": [
@@ -41,7 +41,7 @@
     "slug": "photo-vault-96",
     "splash": {
       "backgroundColor": "#050807",
-      "image": "./assets/logo.png",
+      "image": "./assets/splash.png",
       "resizeMode": "contain"
     },
     "userInterfaceStyle": "dark",
