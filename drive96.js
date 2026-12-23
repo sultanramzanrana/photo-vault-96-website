@@ -19,14 +19,25 @@ async function pack(metadata,data,vaultKey){
 async function unpack(blob,vaultKey){
   const bytes=new Uint8Array(blob);
   if(dec.decode(bytes.slice(0,4))!=='PV96')throw new Error('Not a Photo Vault 96 file');
+  if(!isPv96(blob))throw new Error('Not a Photo Vault 96 file');
   const headerLength=new DataView(blob).getUint32(4);
+  if(headerLength<=0||8+headerLength>bytes.length)throw new Error('Damaged Photo Vault 96 file');
   const header=JSON.parse(dec.decode(bytes.slice(8,8+headerLength)));
   const fileKey=await crypto.subtle.unwrapKey('raw',unb64(header.wrappedKey),vaultKey,{name:'AES-KW'},{name:'AES-GCM',length:256},false,['encrypt','decrypt']);
   const metaStart=8+headerLength;
+  if(!Number.isInteger(header.metaLength)||header.metaLength<0||metaStart+header.metaLength>bytes.length)throw new Error('Damaged Photo Vault 96 file');
   const metadata=JSON.parse(dec.decode(await crypto.subtle.decrypt({name:'AES-GCM',iv:unb64(header.metaIv)},fileKey,bytes.slice(metaStart,metaStart+header.metaLength))));
   const data=await crypto.subtle.decrypt({name:'AES-GCM',iv:unb64(header.iv)},fileKey,bytes.slice(metaStart+header.metaLength));
   return {metadata,data};
 }
-const api={pack,unpack};
+async function contentHash(data){
+  const digest=await crypto.subtle.digest('SHA-256',data);
+  return [...new Uint8Array(digest)].map(b=>b.toString(16).padStart(2,'0')).join('');
+}
+function isPv96(blob){
+  if(!blob||blob.byteLength<8)return false;
+  return dec.decode(new Uint8Array(blob).slice(0,4))==='PV96';
+}
+const api={pack,unpack,contentHash,isPv96};
 if(typeof module!=='undefined')module.exports=api;root.PV96=api;
 })(typeof window!=='undefined'?window:globalThis);

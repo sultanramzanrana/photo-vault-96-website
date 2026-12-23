@@ -1,5 +1,25 @@
-# Photo Vault 96 — public frontend
+# Photo Vault 96 — working name
 
-Encrypted photo/video vault frontend. User Google Drive stores only random-name `.pv96` ciphertext blobs; MSR 4096 device + fingerprint protects keys and high-risk actions. Core/backend is private.
+Original photo/video vault prototype inspired by the self-hosted photo-backup category. It does not copy Immich code, name, design, or assets.
 
-Run tests: `node tests/smoke.test.mjs`
+## Rules
+- MSR 4096 (96) device + fingerprint login in production.
+- Delete, share, and original download require a fresh 96 approval.
+- Core/private backend stays private; public website/frontend only.
+- No money: free tiers only, warn before any free limit ends.
+- GitHub planning board + Actions automation from the start.
+
+## Prototype now
+- Web upload, timeline gallery, albums, move between albums, date/name search, favourites, viewer, lock vault, duplicate detection, encrypted `.pv96` export/import, vault summary and online/offline status.
+- Storage is the user's own Google Drive, but only as random-name encrypted `.pv96` ciphertext blobs. Encryption happens on phone/browser before upload; filename, album, dates and thumbnail metadata are encrypted too. See `DRIVE-96-DESIGN.md`.
+- Prototype stores the same `.pv96` blobs in IndexedDB until Google OAuth app-folder connection is wired; per-file AES-256-GCM keys are wrapped by the vault key.
+- 96 approval gate UI for delete/share/download (prototype gate; production must call real MSR 4096 auth).
+
+## Production readiness
+See `PRODUCTION-READINESS.md` (Review 5): 4 pass, 1 partial, 9 pending gates.
+Verdict: functional prototype, **not production-ready**.
+
+## Honest limits
+- This is not yet phone auto-backup, face recognition, CLIP search, or multi-user family sharing.
+- Storage uses each user's own Google Drive quota. Google can see blob count, approximate sizes and timing, not readable content. Drive API free quotas and Google OAuth verification apply for public users.
+- Real 96 login/encryption-key recovery must be wired and independently tested before real family photos are trusted to it.
