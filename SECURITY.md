@@ -18,3 +18,13 @@ Principle: your data, under your protection. Google Drive is encrypted storage, 
 - Metadata-risk controls: Google can still observe blob count, approximate size, and timing. Optional size padding is a later decision because it consumes user quota.
 
 Status: architecture implemented in prototype code and unit-tested; production implementation is not yet verified end to end.
+
+## Critical security test status
+| Test | Status |
+|---|---|
+| Downloaded `.pv96` blob cannot reveal original, filename, album, or thumbnail marker | Pass in automated tests |
+| Open without real 96 authorization is denied | Pending: current gate is UI-only |
+| Modified encrypted blob fails integrity | Pass in automated tests |
+| Blob copied to another account/key cannot decrypt | Pass with wrong-KEK automated test |
+| Lost registered device requires secure recovery | Pending: recovery not implemented |
+| Disconnect Drive leaves local files accessible | Partial: local encrypted fallback exists; real Drive disconnect test pending |
