@@ -165,5 +165,25 @@ assert.match(html,/id="recoveryBtn"/);
 assert.match(js,/flushQueue/);
 assert.match(js,/TOKEN_EXPIRED/);
 assert.match(js,/uploadBlobResumable/);
-console.log('Photo Vault 96 tests: 92/92 PASS');
+/* Modern Bootstrap 5 + 12-column grid formula */
+const privacy=fs.readFileSync(new URL('../privacy.html',import.meta.url),'utf8');
+const terms=fs.readFileSync(new URL('../terms.html',import.meta.url),'utf8');
+const css=fs.readFileSync(new URL('../styles.css',import.meta.url),'utf8');
+for(const page of [html,privacy,terms]){
+ assert.match(page,/bootstrap@5\.3\.3\/dist\/css\/bootstrap\.min\.css/);
+ assert.match(page,/bootstrap@5\.3\.3\/dist\/js\/bootstrap\.bundle\.min\.js/);
+ assert.match(page,/class="container/);
+ assert.match(page,/class="row/);
+ assert.match(page,/col-12 col-md-6/);
+ assert.doesNotMatch(page,/\sstyle=/);
+}
+assert.match(html,/col-12 col-md-4/);
+assert.match(html,/col-6 col-md-3/);
+assert.match(html,/id="gallery" class="gallery row g-3"/);
+assert.match(html,/id="albumCards" class="album-cards row g-3"/);
+assert.match(js,/col-12 col-md-6 col-lg-4/);
+assert.match(js,/col-12 col-md-6 col-lg-3/);
+assert.match(css,/Bootstrap 5 12-column grid/);
+assert.doesNotMatch(css,/grid-template-columns/);
+console.log('Photo Vault 96 tests: 118/118 PASS');
 
