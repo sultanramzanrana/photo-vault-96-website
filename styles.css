@@ -37,11 +37,11 @@ dialog{border:0;border-radius:18px;padding:24px;max-width:420px;background:#1018
 .vault-meta{display:block;color:rgba(255,255,255,.72);line-height:1.45;font-size:12px}
 .vault-album{color:var(--pv-gold);font-weight:750;text-transform:capitalize}
 .vault-actions{display:grid;grid-template-columns:1fr 1fr;gap:7px;margin-top:2px}
-.vault-actions button,.vault-move button{margin:0;padding:8px 9px;border-radius:10px;font-size:13px;background:rgba(255,255,255,.12);color:#fff;border:1px solid rgba(255,255,255,.16)}
+.vault-actions button,.vault-move button{margin:0;min-height:38px;line-height:1.2;padding:8px 9px;border-radius:10px;font-size:13px;background:rgba(255,255,255,.12);color:#fff;border:1px solid rgba(255,255,255,.16)}
 .vault-actions .vault-open{background:var(--pv-gold);color:#111;border-color:var(--pv-gold)}
 .vault-actions .vault-delete{color:#fda4af}
 .vault-move{display:grid;grid-template-columns:1fr auto;gap:7px}
-.vault-move select{margin:0;padding:8px;border-radius:10px;font-size:13px;min-width:0}
+.vault-move select{margin:0;min-height:38px;line-height:1.2;padding:8px;border-radius:10px;font-size:13px;min-width:0}
 .vault-empty{text-align:center;padding:42px 22px;border:1px dashed rgba(255,183,3,.55);border-radius:22px;background:radial-gradient(circle at 50% 0,rgba(255,183,3,.16),rgba(255,255,255,.05) 58%)}
 .vault-empty-mark{width:64px;height:64px;margin:0 auto 14px;display:grid;place-items:center;border-radius:20px;background:var(--pv-gold);color:#111;font-size:26px;font-weight:900;box-shadow:0 14px 30px rgba(255,183,3,.25)}
 .vault-empty h2{font-size:24px;margin:0 0 8px}.vault-empty p{color:rgba(255,255,255,.78);margin:0}
