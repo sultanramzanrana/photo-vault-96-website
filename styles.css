@@ -44,3 +44,6 @@ dialog{border:0;border-radius:18px;padding:24px;max-width:420px;background:#0412
 .viewer-move{display:grid;grid-template-columns:1fr auto;gap:8px;margin-bottom:14px}
 .viewer-move select{min-height:42px;border-radius:10px;min-width:0}
 #viewerName{font-weight:750;margin:12px 0 0;word-break:break-word}
+.backup-warning{color:#ffd166;font-weight:650}
+#pinDialog{width:min(92vw,420px)}#pinInput{margin:12px 0}#pinError{color:#fda4af;min-height:24px}
+.tabs button{min-height:48px}

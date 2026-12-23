@@ -117,6 +117,37 @@ function createAuditLog(saved=[]){
   };
 }
 
-const api={createQueue,tokenState,resolveConflict,generateRecoveryPhrase,createRecoveryPackage,openRecoveryPackage,can,createFamily,createAuditLog,PERMISSIONS};
+/* PIN fallback: PBKDF2-SHA256 salted hash only, never plaintext PIN. */
+function validPin(pin){return /^\d{4,8}$/.test(String(pin||''))}
+async function pinHash(pin,salt){
+  const base=await crypto.subtle.importKey('raw',enc.encode(String(pin)),'PBKDF2',false,['deriveBits']);
+  const bits=await crypto.subtle.deriveBits({name:'PBKDF2',salt,iterations:310000,hash:'SHA-256'},base,256);
+  return b64(bits);
+}
+async function createPinRecord(pin){
+  if(!validPin(pin))throw new Error('PIN must be 4 to 8 numbers');
+  const salt=crypto.getRandomValues(new Uint8Array(16));
+  return {v:1,kdf:'PBKDF2-SHA256-310000',salt:b64(salt),hash:await pinHash(pin,salt),created:Date.now()};
+}
+async function verifyPin(record,pin){
+  if(!record||record.v!==1||!validPin(pin))return false;
+  const candidate=await pinHash(pin,unb64(record.salt));
+  let diff=candidate.length^record.hash.length;
+  for(let i=0;i<Math.min(candidate.length,record.hash.length);i++)diff|=candidate.charCodeAt(i)^record.hash.charCodeAt(i);
+  return diff===0;
+}
+/* Brute-force delay: free for first 2 mistakes, then growing wait, capped 5 minutes. */
+function pinDelayMs(failures){
+  if(failures<3)return 0;
+  return Math.min(300000,1000*Math.pow(2,Math.min(failures-3,8)));
+}
+/* Offline-first defaults: cloud backup OFF, auto-lock 5 minutes. */
+const DEFAULT_SETTINGS=Object.freeze({cloudBackup:false,autoLockMinutes:5});
+function normalizeSettings(saved={}){
+  const mins=[0,1,5,15].includes(saved.autoLockMinutes)?saved.autoLockMinutes:5;
+  return {cloudBackup:saved.cloudBackup===true,autoLockMinutes:mins};
+}
+
+const api={createQueue,tokenState,resolveConflict,generateRecoveryPhrase,createRecoveryPackage,openRecoveryPackage,can,createFamily,createAuditLog,PERMISSIONS,validPin,createPinRecord,verifyPin,pinDelayMs,DEFAULT_SETTINGS,normalizeSettings};
 if(typeof module!=='undefined')module.exports=api;root.PV96Vault=api;
 })(typeof window!=='undefined'?window:globalThis);
