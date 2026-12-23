@@ -150,7 +150,7 @@ function pinDelayMs(failures){
 const DEFAULT_SETTINGS=Object.freeze({cloudBackup:false,autoLockMinutes:5});
 function normalizeSettings(saved={}){
   const mins=[0,1,5,15].includes(saved.autoLockMinutes)?saved.autoLockMinutes:5;
-  return {cloudBackup:saved.cloudBackup===true,autoLockMinutes:mins,msr96Approval:saved.msr96Approval===true&&!!saved.msr96Username,msr96Username:typeof saved.msr96Username==='string'?saved.msr96Username.trim().toLowerCase().slice(0,64):''};
+  return {cloudBackup:saved.cloudBackup===true,autoLockMinutes:mins,msr96Approval:saved.msr96Approval===true};
 }
 
 function canExport(unlocked,confirmed){return unlocked===true&&confirmed===true}

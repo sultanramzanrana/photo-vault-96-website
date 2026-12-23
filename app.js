@@ -88,10 +88,13 @@ function renderAlbums(){const counts={favourites:0};albums.forEach(a=>counts[a.i
   for(const item of items.filter(i=>i.metadata.album===id)){item.metadata.album=fallback;await saveItem(item)}
   albums=albums.filter(a=>a.id!==id);await saveAlbums();status('Album deleted. Its photos were moved, not deleted.');await load()})}
 async function gate(name,target){const action=name.toLowerCase().replace(/\s+/g,'-');
- if(settings.msr96Approval){try{const client=PV96MSR96.createClient({apiBase:window.PV96_CONFIG?.msr96ApiBase,username:settings.msr96Username});
-  await client.freshApproval(action==='recovery-phrase-creation'?'recovery':action,target);return true}
-  catch(e){status('96 approval did not complete. Nothing was changed.');return false}}
- return new Promise(resolve=>{pendingGate=resolve;$('gateText').textContent=`Please confirm to ${name.toLowerCase()}.`;$('gate').showModal()})}
+ const decision=await Shared96.requestApproval({action:action==='recovery-phrase-creation'?'recovery':action,target,
+  requireServer:!!settings.msr96Approval,apiBase:window.PV96_CONFIG?.msr96ApiBase,storage:localStorage,
+  confirmLocal:()=>new Promise(resolve=>{pendingGate=resolve;$('gateText').textContent=`Please confirm to ${name.toLowerCase()}.`;$('gate').showModal()})});
+ if(!decision.ok)status(decision.label);return decision.ok}
+function renderShared96(){const session=Shared96.readSharedSession(localStorage);
+ $('shared96State').textContent=session?'Signed in with shared 96. Fresh approval is asked only for delete, download, share and recovery.':'One 96 login for every app. No separate Photo Vault signup.';
+ $('login96Btn').hidden=!!session}
 async function action(a,item,url){try{if(!key){status('Unlock your vault first.');return}
  if(a==='open'){viewerItem=item;viewerUrl=url;$('viewerBody').innerHTML=item.metadata.type.startsWith('video')?`<video controls autoplay src="${url}"></video>`:`<img alt="${esc(item.metadata.name)}" src="${url}">`;$('viewerName').textContent=item.metadata.name;$('viewerMove').value=item.metadata.album;document.querySelector('[data-viewer-action="fav"]').textContent=item.metadata.favourite?'★':'☆';$('viewer').showModal();return}
  if(a==='fav'){item.metadata.favourite=!item.metadata.favourite;await saveItem(item);closeViewer();return load()}
@@ -103,7 +106,7 @@ async function action(a,item,url){try{if(!key){status('Unlock your vault first.'
  if(a==='share'){if(navigator.share)await navigator.share({title:item.metadata.name,text:'Shared from Photo Vault 96'});else status('Sharing is not available in this browser.')}
  }catch(e){status(`Action failed: ${e.message}`)}}
 async function openVault(){if(!key)await makeKey();$('unlockBtn').textContent='Vault unlocked ✓';$('lockBtn').hidden=false;$('protectionStatus').textContent='96 Protected · Unlocked';$('securityStatus').textContent='Unlocked on this device';$('deviceStatus').textContent='Unlocked on this device';$('keyStatus').textContent='Protected on this device';$('welcomePanel').hidden=true;$('marketing').hidden=true;checkRecoveryWarning();$('homePanel').hidden=false;queue=PV96Vault.createQueue(await store('readonly',s=>s.getAll(),'queue'));audit=PV96Vault.createAuditLog(await store('readonly',s=>s.getAll(),'audit'));renderQueue();status(navigator.onLine?'Welcome back. Your vault is open.':'You are offline. Your vault is open on this device.');await load();armAutoLock()}
-function askPin(mode){pinMode=mode;$('pinTitle').textContent=mode==='setup'?'Create your PIN':mode==='change'?'Set a new PIN':'Enter your PIN';$('pinText').textContent=mode==='unlock'?'Your vault works without internet.':'Choose 8 to 12 numbers, or a passphrase of 12 or more characters. You will use this to open your vault, even without internet.';$('pinInput').value='';$('pinError').textContent='';$('pinDialog').showModal();$('pinInput').focus();return new Promise(r=>pinResolve=r)}
+function askPin(mode){pinMode=mode;$('pinTitle').textContent=mode==='setup'?'Set this device PIN':mode==='change'?'Set a new PIN':'Enter your PIN';$('pinText').textContent=mode==='unlock'?'Your vault works without internet.':'Choose 8 to 12 numbers, or a passphrase of 12 or more characters. You will use this to open your vault on this device, even without internet. This is not a separate account.';$('pinInput').value='';$('pinError').textContent='';$('pinDialog').showModal();$('pinInput').focus();return new Promise(r=>pinResolve=r)}
 $('pinCancel').onclick=()=>{$('pinDialog').close();pinResolve?.(false)};
 $('pinSubmit').onclick=async()=>{const pin=$('pinInput').value.trim();
  try{
@@ -128,9 +131,9 @@ document.addEventListener('visibilitychange',()=>{if(document.hidden&&key)armAut
 function renderCloud(){$('cloudBackupToggle').checked=settings.cloudBackup;$('driveBtn').disabled=!settings.cloudBackup;
  $('cloudStatus').textContent=settings.cloudBackup?'Backup: ON':'Backup: OFF';$('driveStatus').textContent=!settings.cloudBackup?'Backup is off. Your photos stay on this device.':drive?'Backup is on · Connected':'Backup is on · Not connected yet'}
 $('cloudBackupToggle').onchange=e=>{settings.cloudBackup=e.target.checked;saveSettings();if(!settings.cloudBackup)drive=null;renderCloud();status(settings.cloudBackup?'Backup is on. Connect storage to finish. Nothing is sent until you connect.':'Backup is off. Nothing will be sent anywhere.')};
-$('autoLockSelect').value=String(settings.autoLockMinutes);$('msr96Toggle').checked=!!settings.msr96Approval;$('msr96Username').value=settings.msr96Username||'';
-$('msr96Toggle').onchange=async e=>{if(!e.target.checked&&settings.msr96Approval){if(!await gate('Turn off 96 approval')){e.target.checked=true;status('96 approval stays on.');return}}settings.msr96Approval=e.target.checked;settings.msr96Username=$('msr96Username').value.trim().toLowerCase();if(settings.msr96Approval&&!settings.msr96Username){settings.msr96Approval=false;e.target.checked=false;status('Enter your 96 username first.');return}saveSettings();status(settings.msr96Approval?'96 approval is on for protected actions.':'96 approval is off.')};
-$('msr96Username').onchange=e=>{settings.msr96Username=e.target.value.trim().toLowerCase();saveSettings()};
+$('autoLockSelect').value=String(settings.autoLockMinutes);$('msr96Toggle').checked=!!settings.msr96Approval;renderShared96();
+$('msr96Toggle').onchange=async e=>{if(!e.target.checked&&settings.msr96Approval){if(!await gate('Turn off 96 approval')){e.target.checked=true;status('96 approval stays on.');return}}settings.msr96Approval=e.target.checked;if(settings.msr96Approval&&!Shared96.readSharedSession(localStorage)){settings.msr96Approval=false;e.target.checked=false;status('Sign in once with 96 first. There is no separate Photo Vault login.');return}saveSettings();status(settings.msr96Approval?'96 approval is on for protected actions.':'96 approval is off.')};
+$('login96Btn').onclick=()=>{const url=Shared96.sharedLoginUrl(window.PV96_CONFIG?.msr96ApiBase,location.href);if(url)location.href=url};
 $('autoLockSelect').onchange=e=>{settings.autoLockMinutes=Number(e.target.value);saveSettings();armAutoLock();status(settings.autoLockMinutes?`Vault will lock after ${settings.autoLockMinutes} minute(s).`:'Automatic lock is off.')};
 renderCloud();
 function closeViewer(){$('viewerBody').innerHTML='';viewerItem=null;viewerUrl=null;if($('viewer').open)$('viewer').close()}
@@ -197,7 +200,7 @@ $('createAlbumBtn').onclick=async()=>{if(!key){status('Unlock your vault first.'
 $('diagnosticsBtn').onclick=async()=>{if(!key){$('diagnosticsStatus').textContent='Unlock your vault first.';return}
  const ok=await audit.verify();$('diagnosticsStatus').textContent=ok?`Your vault looks healthy. ${items.length} item(s) saved on this device.`:'Something needs attention. Your photos were not changed.'};
 (async()=>{try{const record=await store('readonly',s=>s.get('pin-record'),'keys');
- if(record){$('createVaultBtn').textContent='Unlock My Vault';document.querySelector('#welcomePanel h1').textContent='Welcome back.'}}catch{}})();
+ if(record){$('createVaultBtn').textContent='Open My Vault';document.querySelector('#welcomePanel h1').textContent='Welcome back.'}}catch{}})();
 
 document.addEventListener('click',e=>{if(e.target.closest('[data-empty-import]'))document.querySelector('[data-view="import"]').click()});
 async function checkRecoveryWarning(){try{const pkg=await store('readonly',s=>s.get('recovery-package'),'keys');$('recoveryWarning').hidden=!!pkg;return !!pkg}catch{return false}}

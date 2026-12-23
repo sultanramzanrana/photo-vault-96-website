@@ -284,7 +284,7 @@ assert.match(spec,/FLAG_SECURE/);
 
 // Production spec web-feasible gaps
 for(const id of ['welcomePanel','createVaultBtn','homePanel','homePhotoCount','recentList','albumsPanel','newAlbumName','createAlbumBtn','importProgress','importStates','deviceStatus','keyStatus','settingsStorage','diagnosticsBtn'])assert.match(html,new RegExp(`id="${id}"`));
-assert.match(html,/Create My Vault/);assert.match(html,/Your private world/);assert.match(html,/App version 1\.1/);assert.match(html,/Backup: OFF/);
+assert.match(html,/Open My Vault/);assert.doesNotMatch(html,/Create My Vault|msr96Username/);assert.match(html,/No separate Photo Vault signup/);assert.match(html,/shared-96-auth\.js/);assert.match(html,/Your private world/);assert.match(html,/App version 1\.1/);assert.match(html,/Backup: OFF/);
 assert.match(js,/gallery-date/);assert.match(js,/saveAlbums/);assert.match(js,/__albums__/);assert.match(js,/data-rename-album/);assert.match(js,/data-delete-album/);
 assert.match(js,/importProgress/);assert.match(js,/Checked and saved/);assert.match(js,/hasStorageSpace/);assert.match(js,/Not enough space/);
 assert.equal(V.canExport(true,true),true);assert.equal(V.canExport(false,true),false);assert.equal(V.canExport(true,false),false);
@@ -352,10 +352,28 @@ console.log('Photo Vault 96 tests: 238/238 PASS');
  await assert.rejects(()=>refuse.freshApproval('delete','abc.pv96'));
  // Settings keep 96 approval only with username
  const V2=R('../public/vault96.js');
- assert.equal(V2.normalizeSettings({msr96Approval:true}).msr96Approval,false);
- assert.equal(V2.normalizeSettings({msr96Approval:true,msr96Username:' Sultan '}).msr96Username,'sultan');
- assert.match(html,/Require my 96 approval/);assert.match(js,/freshApproval/);
+ assert.equal(V2.normalizeSettings({msr96Approval:true}).msr96Approval,true);
+ assert.equal('msr96Username' in V2.normalizeSettings({msr96Username:'sultan'}),false);
+ assert.match(html,/Require my 96 approval/);assert.match(js,/Shared96.requestApproval/);
  console.log('msr96 approval tests: 8/8 PASS');
+ // Shared 96: one login, shared audit shape with Meeting Notes, fail closed
+ const SH=R('../public/shared-96-auth.js');
+ const mem=new Map();const storage={getItem:k=>mem.get(k)??null,setItem:(k,v)=>mem.set(k,v)};
+ assert.equal(SH.readSharedSession(storage),null);
+ let d=await SH.requestApproval({action:'delete',target:'a.pv96',requireServer:true,storage});
+ assert.equal(d.ok,false); // no shared session: blocked, no separate login
+ storage.setItem(SH.SHARED_SESSION_KEY,JSON.stringify({userId:'sultan',deviceCredentialId:'dev1'}));
+ assert.equal(SH.readSharedSession(storage).userId,'sultan');
+ d=await SH.requestApproval({action:'share',target:'a.pv96',requireServer:true,storage,
+   clientFactory:()=>({freshApproval:async()=>true})});
+ assert.equal(d.ok,true);
+ d=await SH.requestApproval({action:'download',target:'a.pv96',requireServer:false,storage,confirmLocal:async()=>false});
+ assert.equal(d.ok,false);
+ const audit=JSON.parse(mem.get(SH.SHARED_AUDIT_KEY));
+ assert.equal(audit.length,3);assert.ok(audit.every(e=>e.app==='photo-vault-96'&&e.at&&'approved' in e));
+ assert.equal(SH.sharedLoginUrl('https://msr4096.com','https://x/'),'https://msr4096.com/login?return=https%3A%2F%2Fx%2F');
+ assert.match(js,/Shared96\.requestApproval/);assert.doesNotMatch(js,/msr96Username/);
+ console.log('shared 96 tests: 9/9 PASS');
 
  // Drive mock round trip: upload -> list -> download -> delete -> gone
  const Drive=R('../public/drive-sync.js');
