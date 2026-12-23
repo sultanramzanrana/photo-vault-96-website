@@ -94,3 +94,13 @@ Native Android/iOS security engine, Android Keystore/StrongBox, iOS Keychain/Sec
   original deletion, real MSR 4096 authorization still pending.
 - Android preview APK build started on free EAS route; iOS build blocked
   on Apple Developer account/payment decision.
+
+## Audit fixes applied 2026-12-23 (security foundation first)
+1. Recovery now wraps the ACTUAL vault KEK; legacy non-extractable keys rotate by re-packing every item first. Test restores a real item; wrong phrase fails.
+2. Mobile vault key stored/retrieved with `requireAuthentication: true` (biometric-bound). Fallback where device biometrics are unavailable: no plain key copy; PIN-wrapped copy only.
+3. Decrypted cache minimized: photos in memory only, one video cache file while playing, cleared on lock/background/startup/close.
+4. Mobile PIN: PBKDF2-HMAC-SHA256 210,000 iterations wrapping the KEK + persistent growing lockout (cap 5 min).
+5. Mobile dependencies installed with package-lock; `npm test` runs (26 assertions).
+6. Mobile: video playback, albums create/rename/delete/move, favourites, delete, encrypted export/import, genuine Move via MediaLibrary deleteAssetsAsync after verified commit + permission (manual message if denied/no asset id), transactional import journal with crash recovery.
+7. Docs corrected: test counts, public OAuth client ID exists (Testing), mobile cloud toggle honestly states not connected / nothing uploads.
+Remaining blockers: real MSR 4096 authorization, StrongBox/Secure Enclave custom module, streaming video decryption, SQLCipher, real Drive round trip + Google verification, lost-device recovery end-to-end, independent audit, Sultan phone/airplane test, iOS distribution (Apple account/payment), store approval. Not production-ready.

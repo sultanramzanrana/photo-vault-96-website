@@ -10,9 +10,9 @@ Every gate that could be completed without Sultan identity/payment/store approva
 | 1 | Local vault: upload, albums, move, favourites, search, viewer, lock, delete | Pass (web prototype) | `public/app.js`; Sultan phone verdict still pending (gate 13) |
 | 2 | Client-side encryption: per-file AES-256-GCM DEK, vault KEK wrapping, encrypted metadata | Pass (prototype) | `public/drive96.js` v2 chunked + v1 readable; tamper/wrong-KEK/plaintext tests pass |
 | 3 | Duplicate detection, `.pv96` export/import, vault summary, offline status | Pass (web prototype) | Content hash inside encrypted metadata only |
-| 4 | Automated tests and CI | Pass | 92/92 tests; GitHub Actions on public repo |
+| 4 | Automated tests and CI | Pass | 236/236 web + 26 mobile assertions tests; GitHub Actions on public repo |
 | 5 | Real MSR 4096 authorization + fresh approval | Pending | Blocker: real MSR service/device proof not wired; gate is UI-only, not faked |
-| 6 | Google Drive OAuth + real encrypted round trip | Partial | Resumable upload, queue, token-expiry code mock-tested; blocker: OAuth client creation needs Sultan Google Cloud identity/project step, no client ID exists, real round trip + Google verification not done |
+| 6 | Google Drive OAuth + real encrypted round trip | Partial | Resumable upload, queue, token-expiry code mock-tested; blocker: public OAuth client ID exists in public/config.js (Testing mode, test user only), real round trip + Google verification not done |
 | 7 | Native Android/iPhone + Keystore/Secure Enclave | Partial | Spike decision done (`NATIVE-PLATFORM-SPIKE.md`): existing Expo route proven free for Android in this workspace; native client/Keystore not built, iPhone store needs Apple approval/payment decision |
 | 8 | Secure recovery / lost-device | Partial | Phrase-derived wrapped recovery package implemented/tested, no plaintext stored; production must bind to real vault KEK under real 96 approval |
 | 9 | Large-file, resumable, offline queue, token refresh, conflicts | Partial | Chunked v2, resumable Drive API, offline queue, token-expiry, conflict rule implemented/tested; web still holds file in memory, real Drive resume unproven |

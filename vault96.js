@@ -40,7 +40,7 @@ function resolveConflict(local,remote){
   return 'keep-local';
 }
 
-/* Recovery prototype: phrase -> PBKDF2 -> AES-KW wraps an extractable vault key copy.
+/* Recovery: phrase -> PBKDF2 -> AES-KW wraps the ACTUAL vault KEK (must be extractable; legacy keys are rotated by re-packing items first).
    Stored package holds salt + wrapped key only, never plaintext key or phrase. */
 const WORDS='amber anchor apple arrow atlas autumn bamboo beacon birch breeze bridge brook candle canyon cedar cipher cliff clover cobalt comet copper coral crater crystal dahlia delta desert diamond dune ember falcon fern flint forest garnet glacier granite harbor hazel heron island ivory jasper juniper lagoon lantern laurel lilac lotus lunar magnet maple marble meadow mesa mint mist moon moss nectar oak ocean olive onyx opal orchard pearl pebble pine pollen quartz rain raven reed ridge river robin rowan ruby sage sand sapphire scarlet sequoia shadow shore silver sky slate snow solar sparrow spruce stone stream summit sun talon teak thistle tide timber topaz trail tulip umber vale valley velvet violet vista walnut wave willow winter wren zephyr zinc zircon'.split(' ');
 function generateRecoveryPhrase(words=12){

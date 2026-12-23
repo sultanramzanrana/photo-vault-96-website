@@ -2,9 +2,9 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import {createRequire} from 'node:module';
 const require=createRequire(import.meta.url);
-const PV96=require('../drive96.js');
-const html=fs.readFileSync(new URL('../index.html',import.meta.url),'utf8');
-const js=fs.readFileSync(new URL('../app.js',import.meta.url),'utf8');
+const PV96=require('../public/drive96.js');
+const html=fs.readFileSync(new URL('../public/index.html',import.meta.url),'utf8');
+const js=fs.readFileSync(new URL('../public/app.js',import.meta.url),'utf8');
 assert.match(html,/Unlock vault/);
 assert.match(html,/Connect storage/);
 assert.match(html,/private photos and videos/);
@@ -23,7 +23,7 @@ assert.doesNotMatch(blobText,/SECRET-FAMILY|family-secret/);
 const opened=await PV96.unpack(packed.blob,vaultKey);
 assert.equal(opened.metadata.name,'family-secret.jpg');
 assert.equal(new TextDecoder().decode(opened.data),'SECRET-FAMILY-PHOTO-BYTES');
-const {createDriveSync}=require('../drive-sync.js');
+const {createDriveSync}=require('../public/drive-sync.js');
 const calls=[];
 const mockFetch=async(url,opts={})=>{calls.push({url,opts});
  if(opts.method==='POST')return{ok:true,json:async()=>({id:'drive-file-1',name:packed.driveName})};
@@ -104,7 +104,7 @@ await assert.rejects(()=>PV96.unpack(packedV2.blob.slice(0,packedV2.blob.byteLen
  assert.equal(openedV1.version,1);
  assert.equal(new TextDecoder().decode(openedV1.data),'OLD-V1-BYTES');
 }
-const V=require('../vault96.js');
+const V=require('../public/vault96.js');
 const q=V.createQueue();
 assert.equal(q.enqueue({id:'a',driveName:'a.pv96'}),true);
 assert.equal(q.enqueue({id:'a',driveName:'a.pv96'}),false);
@@ -166,9 +166,9 @@ assert.match(js,/flushQueue/);
 assert.match(js,/TOKEN_EXPIRED/);
 assert.match(js,/uploadBlobResumable/);
 /* Modern Bootstrap 5 + 12-column grid formula */
-const privacy=fs.readFileSync(new URL('../privacy.html',import.meta.url),'utf8');
-const terms=fs.readFileSync(new URL('../terms.html',import.meta.url),'utf8');
-const css=fs.readFileSync(new URL('../styles.css',import.meta.url),'utf8');
+const privacy=fs.readFileSync(new URL('../public/privacy.html',import.meta.url),'utf8');
+const terms=fs.readFileSync(new URL('../public/terms.html',import.meta.url),'utf8');
+const css=fs.readFileSync(new URL('../public/styles.css',import.meta.url),'utf8');
 for(const page of [html,privacy,terms]){
  assert.match(page,/bootstrap@5\.3\.3\/dist\/css\/bootstrap\.min\.css/);
  assert.match(page,/bootstrap@5\.3\.3\/dist\/js\/bootstrap\.bundle\.min\.js/);
@@ -288,7 +288,7 @@ await assert.rejects(()=>PV96.unpack(rewrapped,vaultKey));
 const gap=fs.readFileSync(new URL('../GAP-REPORT.md',import.meta.url),'utf8');
 assert.match(gap,/PV96-024/);assert.match(gap,/Native Android\/iOS security engine/);
 
-const logoSvg=fs.readFileSync(new URL('../logo-96.svg',import.meta.url),'utf8');
+const logoSvg=fs.readFileSync(new URL('../public/logo-96.svg',import.meta.url),'utf8');
 assert.match(logoSvg,/data:image\/png;base64,/);
 assert.match(html,/logo-96\.svg\?v=96-3/);
 assert.match(html,/favicon\.svg\?v=96-3/);
@@ -297,5 +297,21 @@ assert.equal(mobileConfig.expo.icon,'./assets/icon.png');
 assert.equal(mobileConfig.expo.splash.image,'./assets/splash.png');
 assert.equal(mobileConfig.expo.android.adaptiveIcon.foregroundImage,'./assets/adaptive-icon.png');
 assert.ok(fs.statSync(new URL('../mobile/assets/icon.png',import.meta.url)).size>10000);
-console.log('Photo Vault 96 tests: 229/229 PASS');
+console.log('Photo Vault 96 tests: 236/236 PASS');
 
+/* Audit fixes: recovery wraps ACTUAL vault KEK and restores a real item */
+{
+ const actualKek=await crypto.subtle.generateKey({name:'AES-KW',length:256},true,['wrapKey','unwrapKey']);
+ const itemPacked=await PV96.pack({name:'real.jpg',type:'image/jpeg',album:'family',created:1,favourite:false},new TextEncoder().encode('REAL-ITEM-BYTES'),actualKek);
+ const rPhrase=V.generateRecoveryPhrase(12);
+ const rPkg=await V.createRecoveryPackage(actualKek,rPhrase);
+ const restoredKek=await V.openRecoveryPackage(rPkg,rPhrase);
+ const restoredItem=await PV96.unpack(itemPacked.blob,restoredKek);
+ assert.equal(new TextDecoder().decode(restoredItem.data),'REAL-ITEM-BYTES');
+ assert.equal(restoredItem.metadata.name,'real.jpg');
+ await assert.rejects(()=>V.openRecoveryPackage(rPkg,V.generateRecoveryPhrase(12)));
+ assert.match(js,/createRecoveryPackage\(await ensureRecoverableKey\(\)/);
+ assert.doesNotMatch(js,/const copy=await crypto\.subtle\.generateKey/);
+ assert.match(js,/ensureRecoverableKey/);
+ console.log('audit recovery tests: 7/7 PASS');
+}

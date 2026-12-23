@@ -1,20 +1,55 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { AppState, Dimensions, FlatList, Image, Modal, Pressable, ScrollView, StyleSheet, Switch, Text, TextInput, View } from 'react-native';
+import { Alert, AppState, Dimensions, FlatList, Image, Modal, Pressable, ScrollView, StyleSheet, Switch, Text, TextInput, View } from 'react-native';
 import { StatusBar } from 'expo-status-bar';
-import * as LocalAuthentication from 'expo-local-authentication';
 import * as SecureStore from 'expo-secure-store';
 import * as ImagePicker from 'expo-image-picker';
+import * as MediaLibrary from 'expo-media-library';
 import * as FileSystem from 'expo-file-system/legacy';
 import * as Crypto from 'expo-crypto';
+import * as Sharing from 'expo-sharing';
+import * as DocumentPicker from 'expo-document-picker';
+import { VideoView, useVideoPlayer } from 'expo-video';
 import { contentHash, kekFromHex, kekToHex, newKek, packPv96, unpackPv96, MediaMeta } from './src/pv96';
+import { createPinRecord, openPinRecord, pinDelayMs, canDeleteOriginal, isIncomplete, JournalEntry, PinRecord } from './src/security';
 
 type Item = { id: string; file: string; meta: MediaMeta; uri: string };
+type Album = { id: string; name: string };
 type Screen = 'welcome' | 'unlock' | 'home' | 'gallery' | 'albums' | 'import' | 'security' | 'settings';
 const VAULT_DIR = `${FileSystem.documentDirectory}vault96/`;
+const CACHE_DIR = `${FileSystem.cacheDirectory}pv96-cache/`;
+const JOURNAL = `${VAULT_DIR}import-journal.json`;
 const GREEN = '#19c878';
 const columnsFor = (w: number) => (w >= 1400 ? 6 : w >= 1024 ? 4 : w >= 768 ? 3 : 2);
 const toB64 = (b: Uint8Array) => { let s = ''; b.forEach(x => { s += String.fromCharCode(x); }); return globalThis.btoa(s); };
 const fromB64 = (s: string) => Uint8Array.from(globalThis.atob(s), c => c.charCodeAt(0));
+
+// Decrypted media is never written to cache for photos (in-memory data URI).
+// Only a playing video uses one cache file, deleted on close/lock/background/startup.
+async function clearDecryptedCache() {
+  try { await FileSystem.deleteAsync(CACHE_DIR, { idempotent: true }); } catch {}
+}
+async function readJournal(): Promise<JournalEntry[]> {
+  try { return JSON.parse(await FileSystem.readAsStringAsync(JOURNAL)); } catch { return []; }
+}
+async function writeJournal(entries: JournalEntry[]) {
+  await FileSystem.makeDirectoryAsync(VAULT_DIR, { intermediates: true }).catch(() => {});
+  await FileSystem.writeAsStringAsync(JOURNAL, JSON.stringify(entries));
+}
+// Crash recovery: incomplete imports keep the original; temp files are removed.
+async function recoverJournal() {
+  const entries = await readJournal();
+  let changed = false;
+  for (const e of entries) {
+    if (isIncomplete(e)) { await FileSystem.deleteAsync(VAULT_DIR + e.tmpName, { idempotent: true }).catch(() => {}); e.state = 'failed'; changed = true; }
+  }
+  const kept = entries.filter(e => e.state === 'committed');
+  if (changed || kept.length !== entries.length) await writeJournal(kept);
+}
+
+function VideoPlayer({ uri }: { uri: string }) {
+  const player = useVideoPlayer(uri, p => { p.play(); });
+  return <VideoView player={player} style={styles.viewer} contentFit="contain" nativeControls />;
+}
 
 export default function App() {
   const [screen, setScreen] = useState<Screen>('welcome');
@@ -22,25 +57,34 @@ export default function App() {
   const [pin, setPin] = useState('');
   const [status, setStatus] = useState('Your photos stay on this phone.');
   const [items, setItems] = useState<Item[]>([]);
+  const [albums, setAlbums] = useState<Album[]>([{ id: 'family', name: 'Family' }, { id: 'travel', name: 'Travel' }, { id: 'work', name: 'Work' }]);
+  const [newAlbum, setNewAlbum] = useState('');
   const [query, setQuery] = useState('');
   const [filter, setFilter] = useState<'all' | 'photo' | 'video'>('all');
   const [album, setAlbum] = useState('all');
   const [selected, setSelected] = useState<Set<string>>(new Set());
   const [viewer, setViewer] = useState<Item | null>(null);
+  const [viewerUri, setViewerUri] = useState('');
   const [cloud, setCloud] = useState(false);
   const [width, setWidth] = useState(Dimensions.get('window').width);
   const kekRef = useRef<Uint8Array | null>(null);
-  const failsRef = useRef(0);
 
-  useEffect(() => { SecureStore.getItemAsync('pv96-kek').then(v => setHasVault(!!v)); }, []);
+  useEffect(() => {
+    clearDecryptedCache(); recoverJournal();
+    SecureStore.getItemAsync('pv96-pin-v2').then(async v => {
+      if (v) { setHasVault(true); return; }
+      setHasVault(!!(await SecureStore.getItemAsync('pv96-kek-legacy-check').catch(() => null)) || !!(await SecureStore.getItemAsync('pv96-pin').catch(() => null)));
+    });
+  }, []);
   useEffect(() => { const sub = Dimensions.addEventListener('change', ({ window }) => setWidth(window.width)); return () => sub.remove(); }, []);
 
   const lock = useCallback(() => {
-    kekRef.current = null; setItems([]); setViewer(null); setSelected(new Set()); setPin('');
+    kekRef.current = null; setItems([]); setViewer(null); setViewerUri(''); setSelected(new Set()); setPin('');
+    clearDecryptedCache();
     setScreen(hasVault ? 'unlock' : 'welcome'); setStatus('Vault locked.');
   }, [hasVault]);
   useEffect(() => {
-    const sub = AppState.addEventListener('change', s => { if (s === 'background' && kekRef.current) lock(); });
+    const sub = AppState.addEventListener('change', s => { if (s !== 'active') { clearDecryptedCache(); if (kekRef.current) lock(); } });
     return () => sub.remove();
   }, [lock]);
 
@@ -52,69 +96,168 @@ export default function App() {
       try {
         const blob = fromB64(await FileSystem.readAsStringAsync(VAULT_DIR + name, { encoding: FileSystem.EncodingType.Base64 }));
         const opened = unpackPv96(blob, kek);
-        const uri = `${FileSystem.cacheDirectory}pv96-${name}.${opened.metadata.type.startsWith('video') ? 'mp4' : 'jpg'}`;
-        await FileSystem.writeAsStringAsync(uri, toB64(opened.data), { encoding: FileSystem.EncodingType.Base64 });
+        if (name === '__albums__.pv96') {
+          const list = (opened.metadata as any).albums;
+          if (Array.isArray(list) && list.length) setAlbums(list);
+          continue;
+        }
+        const isVideo = opened.metadata.type.startsWith('video');
+        // Photos: in-memory only. Videos: no decrypted file until played.
+        const uri = isVideo ? '' : `data:${opened.metadata.type};base64,${toB64(opened.data)}`;
         loaded.push({ id: name, file: name, meta: opened.metadata, uri });
       } catch { /* damaged item skipped, never shown */ }
     }
     setItems(loaded.sort((a, b) => b.meta.created - a.meta.created));
+    return loaded;
   }, []);
 
-  const pinHash = async (value: string, salt: string) => Crypto.digestStringAsync(Crypto.CryptoDigestAlgorithm.SHA256, `${salt}:${value}`);
+  const saveAlbums = async (list: Album[], kek: Uint8Array) => {
+    setAlbums(list);
+    const meta = { name: 'albums', type: 'application/x-pv96-albums', album: 'family', created: Date.now(), favourite: false, hash: '', albums: list } as unknown as MediaMeta;
+    const blob = packPv96(meta, new Uint8Array(), kek);
+    await FileSystem.writeAsStringAsync(VAULT_DIR + '__albums__.pv96', toB64(blob), { encoding: FileSystem.EncodingType.Base64 });
+  };
+
+  const storeKeys = async (kek: Uint8Array, pinValue: string) => {
+    // Biometric-bound copy: retrieval itself requires device authentication.
+    let bound = true;
+    try {
+      await SecureStore.setItemAsync('pv96-kek', kekToHex(kek), { requireAuthentication: true, authenticationPrompt: 'Unlock Photo Vault 96' });
+    } catch {
+      // Fallback where the device has no enrolled biometrics/secure lock:
+      // no plain key copy is stored; PIN-wrapped copy below is the only route.
+      bound = false;
+      await SecureStore.deleteItemAsync('pv96-kek').catch(() => {});
+    }
+    await SecureStore.setItemAsync('pv96-pin-v2', JSON.stringify(createPinRecord(pinValue, kek)));
+    await SecureStore.deleteItemAsync('pv96-pin').catch(() => {});
+    return bound;
+  };
 
   const createVault = async () => {
     if (!/^\d{4,8}$/.test(pin)) { setStatus('Choose a 4 to 8 digit PIN.'); return; }
-    const kek = newKek(); const salt = Crypto.randomUUID();
-    await SecureStore.setItemAsync('pv96-kek', kekToHex(kek), { requireAuthentication: false });
-    await SecureStore.setItemAsync('pv96-pin', `${salt}:${await pinHash(pin, salt)}`);
+    const kek = newKek();
+    const bound = await storeKeys(kek, pin);
     kekRef.current = kek; setHasVault(true); setPin('');
     await loadItems(kek); setScreen('home');
-    setStatus('Vault created. Backup is OFF. If this phone is lost, photos cannot be recovered.');
+    setStatus(`Vault created. Backup is OFF.${bound ? '' : ' Fingerprint unlock is not available on this device yet; use your PIN.'} If this phone is lost, photos cannot be recovered.`);
   };
 
   const unlockWithPin = async () => {
-    const saved = await SecureStore.getItemAsync('pv96-pin');
-    const kekHex = await SecureStore.getItemAsync('pv96-kek');
-    if (!saved || !kekHex) { setScreen('welcome'); return; }
-    const [salt, hash] = saved.split(':');
-    if ((await pinHash(pin, salt)) !== hash) {
-      failsRef.current += 1;
-      setStatus(failsRef.current > 2 ? 'Wrong PIN. Wait a moment and try again.' : 'Wrong PIN.');
-      return;
+    const lockRaw = await SecureStore.getItemAsync('pv96-lockout').catch(() => null);
+    const lockState = lockRaw ? JSON.parse(lockRaw) : { failures: 0, until: 0 };
+    if (Date.now() < lockState.until) { setStatus(`Too many tries. Wait ${Math.ceil((lockState.until - Date.now()) / 1000)} seconds.`); return; }
+    const raw = await SecureStore.getItemAsync('pv96-pin-v2');
+    if (!raw) { setStatus('Create your vault first, or unlock with fingerprint to finish setup.'); return; }
+    const kek = openPinRecord(JSON.parse(raw) as PinRecord, pin);
+    if (!kek) {
+      lockState.failures += 1;
+      const delay = pinDelayMs(lockState.failures);
+      lockState.until = delay ? Date.now() + delay : 0;
+      await SecureStore.setItemAsync('pv96-lockout', JSON.stringify(lockState));
+      setStatus(delay ? `Wrong PIN. Wait ${Math.ceil(delay / 1000)} seconds.` : 'Wrong PIN.');
+      setPin(''); return;
     }
-    failsRef.current = 0; const kek = kekFromHex(kekHex); kekRef.current = kek; setPin('');
-    await loadItems(kek); setScreen('home'); setStatus('Vault unlocked. Works without internet.');
+    await SecureStore.deleteItemAsync('pv96-lockout').catch(() => {});
+    kekRef.current = kek; setPin('');
+    await recoverJournal(); await loadItems(kek); setScreen('home');
+    setStatus('Vault unlocked. Works without internet.');
   };
 
   const unlockBiometric = async () => {
-    const result = await LocalAuthentication.authenticateAsync({ promptMessage: 'Unlock Photo Vault 96', fallbackLabel: 'Use PIN' });
-    if (!result.success) { setStatus('Use your PIN to unlock.'); return; }
-    const kekHex = await SecureStore.getItemAsync('pv96-kek');
-    if (!kekHex) return;
-    const kek = kekFromHex(kekHex); kekRef.current = kek;
-    await loadItems(kek); setScreen('home'); setStatus('Vault unlocked.');
+    try {
+      // Key retrieval is cryptographically bound to device authentication.
+      const kekHex = await SecureStore.getItemAsync('pv96-kek', { requireAuthentication: true, authenticationPrompt: 'Unlock Photo Vault 96' });
+      if (!kekHex) { setStatus('Fingerprint unlock is not set up on this device. Use your PIN.'); return; }
+      const kek = kekFromHex(kekHex); kekRef.current = kek;
+      await recoverJournal(); await loadItems(kek); setScreen('home'); setStatus('Vault unlocked.');
+    } catch { setStatus('Fingerprint unlock failed. Use your PIN.'); }
   };
 
   const importMedia = async () => {
     const kek = kekRef.current; if (!kek) { lock(); return; }
     const picked = await ImagePicker.launchImageLibraryAsync({ mediaTypes: ['images', 'videos'], allowsMultipleSelection: true, quality: 1 });
     if (picked.canceled) return;
-    let added = 0; let skipped = 0;
+    const perm = await MediaLibrary.requestPermissionsAsync().catch(() => null);
+    let added = 0, skipped = 0, moved = 0, keptOriginal = 0;
+    const current = await loadItems(kek);
     for (const asset of picked.assets) {
       setStatus(`Protecting ${added + skipped + 1} of ${picked.assets.length}...`);
       const data = fromB64(await FileSystem.readAsStringAsync(asset.uri, { encoding: FileSystem.EncodingType.Base64 }));
       const hash = contentHash(data);
-      if (items.some(i => i.meta.hash === hash)) { skipped++; continue; }
-      const meta: MediaMeta = { name: asset.fileName || 'Photo', type: asset.mimeType || (asset.type === 'video' ? 'video/mp4' : 'image/jpeg'), album: 'family', created: Date.now(), favourite: false, duration: asset.duration ? Math.round(asset.duration / 1000) : undefined, hash };
-      const blob = packPv96(meta, data, kek);
-      const name = `${Crypto.randomUUID()}.pv96`;
-      await FileSystem.writeAsStringAsync(VAULT_DIR + name, toB64(blob), { encoding: FileSystem.EncodingType.Base64 });
-      const check = unpackPv96(fromB64(await FileSystem.readAsStringAsync(VAULT_DIR + name, { encoding: FileSystem.EncodingType.Base64 })), kek);
-      if (contentHash(check.data) !== hash) { await FileSystem.deleteAsync(VAULT_DIR + name, { idempotent: true }); setStatus('Check failed. Original kept safe.'); continue; }
-      added++;
+      if (current.some(i => i.meta.hash === hash) || items.some(i => i.meta.hash === hash)) { skipped++; continue; }
+      const meta: MediaMeta = { name: asset.fileName || 'Photo', type: asset.mimeType || (asset.type === 'video' ? 'video/mp4' : 'image/jpeg'), album: album === 'all' || album === 'favourites' ? albums[0].id : album, created: Date.now(), favourite: false, duration: asset.duration ? Math.round(asset.duration / 1000) : undefined, hash };
+      const finalName = `${Crypto.randomUUID()}.pv96`;
+      const entry: JournalEntry = { id: finalName, tmpName: finalName + '.tmp', finalName, state: 'writing', assetId: (asset as any).assetId, at: Date.now() };
+      const journal = await readJournal(); journal.push(entry); await writeJournal(journal);
+      try {
+        const blob = packPv96(meta, data, kek);
+        await FileSystem.writeAsStringAsync(VAULT_DIR + entry.tmpName, toB64(blob), { encoding: FileSystem.EncodingType.Base64 });
+        entry.state = 'verifying'; await writeJournal(journal);
+        const check = unpackPv96(fromB64(await FileSystem.readAsStringAsync(VAULT_DIR + entry.tmpName, { encoding: FileSystem.EncodingType.Base64 })), kek);
+        if (contentHash(check.data) !== hash) throw new Error('verify failed');
+        await FileSystem.moveAsync({ from: VAULT_DIR + entry.tmpName, to: VAULT_DIR + finalName });
+        entry.state = 'committed'; await writeJournal(journal);
+        added++;
+        // Genuine Move: delete original only after verified commit.
+        if (canDeleteOriginal(entry) && entry.assetId && perm?.granted) {
+          try { await MediaLibrary.deleteAssetsAsync([entry.assetId]); moved++; }
+          catch { keptOriginal++; }
+        } else keptOriginal++;
+        entry.state = 'completed';
+        await writeJournal((await readJournal()).filter(e => e.id !== entry.id));
+      } catch {
+        entry.state = 'failed'; await writeJournal(journal);
+        await FileSystem.deleteAsync(VAULT_DIR + entry.tmpName, { idempotent: true }).catch(() => {});
+        setStatus('One item could not be checked safely. Its original was kept.');
+      }
     }
     await loadItems(kek); setScreen('gallery');
-    setStatus(`${added} saved and checked.${skipped ? ` ${skipped} already in your vault.` : ''} Remove originals from your gallery when you are ready.`);
+    setStatus(`${added} saved and checked.${moved ? ` ${moved} original(s) removed from your gallery.` : ''}${keptOriginal ? ` ${keptOriginal} original(s) still in your gallery; remove them yourself if you want only the vault copy.` : ''}${skipped ? ` ${skipped} already in your vault.` : ''}`);
+  };
+
+  const rewriteItem = async (item: Item, meta: MediaMeta) => {
+    const kek = kekRef.current; if (!kek) return;
+    const blob = fromB64(await FileSystem.readAsStringAsync(VAULT_DIR + item.file, { encoding: FileSystem.EncodingType.Base64 }));
+    const opened = unpackPv96(blob, kek);
+    const packed = packPv96(meta, opened.data, kek);
+    await FileSystem.writeAsStringAsync(VAULT_DIR + item.file, toB64(packed), { encoding: FileSystem.EncodingType.Base64 });
+    await loadItems(kek);
+  };
+
+  const openViewer = async (item: Item) => {
+    const kek = kekRef.current; if (!kek) return;
+    setViewer(item);
+    if (item.meta.type.startsWith('video')) {
+      const blob = fromB64(await FileSystem.readAsStringAsync(VAULT_DIR + item.file, { encoding: FileSystem.EncodingType.Base64 }));
+      const opened = unpackPv96(blob, kek);
+      await FileSystem.makeDirectoryAsync(CACHE_DIR, { intermediates: true }).catch(() => {});
+      const uri = `${CACHE_DIR}playing.mp4`;
+      await FileSystem.writeAsStringAsync(uri, toB64(opened.data), { encoding: FileSystem.EncodingType.Base64 });
+      setViewerUri(uri);
+    } else setViewerUri(item.uri);
+  };
+  const closeViewer = () => { setViewer(null); setViewerUri(''); clearDecryptedCache(); };
+
+  const exportItem = async (item: Item) => {
+    if (!kekRef.current) { setStatus('Unlock your vault first.'); return; }
+    if (!(await Sharing.isAvailableAsync())) { setStatus('Sharing is not available on this device.'); return; }
+    await Sharing.shareAsync(VAULT_DIR + item.file, { mimeType: 'application/octet-stream', dialogTitle: 'Save encrypted backup' });
+  };
+  const importBackup = async () => {
+    const kek = kekRef.current; if (!kek) { lock(); return; }
+    const picked = await DocumentPicker.getDocumentAsync({ copyToCacheDirectory: true });
+    if (picked.canceled) return;
+    try {
+      const asset = picked.assets[0];
+      const blob = fromB64(await FileSystem.readAsStringAsync(asset.uri, { encoding: FileSystem.EncodingType.Base64 }));
+      const opened = unpackPv96(blob, kek);
+      if (items.some(i => i.meta.hash === opened.metadata.hash)) { setStatus('Already in your vault.'); return; }
+      const name = `${Crypto.randomUUID()}.pv96`;
+      await FileSystem.writeAsStringAsync(VAULT_DIR + name, toB64(blob), { encoding: FileSystem.EncodingType.Base64 });
+      await loadItems(kek); setStatus('Encrypted backup restored.');
+    } catch { setStatus('That backup could not be opened with this vault.'); }
+    finally { clearDecryptedCache(); }
   };
 
   const visible = useMemo(() => items.filter(i =>
@@ -162,8 +305,9 @@ export default function App() {
       {screen === 'home' && <ScrollView contentContainerStyle={styles.page}>
         <Text style={styles.h2}>My Gallery</Text>
         <View style={styles.row}><View style={styles.stat}><Text style={styles.statNum}>{photos}</Text><Text style={styles.body}>Photos</Text></View><View style={styles.stat}><Text style={styles.statNum}>{videos}</Text><Text style={styles.body}>Videos</Text></View></View>
-        <Pressable style={styles.primary} onPress={importMedia}><Text style={styles.primaryText}>Import photos / videos</Text></Pressable>
+        <Pressable style={styles.primary} onPress={importMedia}><Text style={styles.primaryText}>Move photos / videos into vault</Text></Pressable>
         <Pressable style={styles.secondary} onPress={() => setScreen('gallery')}><Text style={styles.secondaryText}>Open Gallery</Text></Pressable>
+        <Pressable style={styles.secondary} onPress={importBackup}><Text style={styles.secondaryText}>Restore encrypted backup</Text></Pressable>
         <Text style={styles.status}>{status}</Text>
       </ScrollView>}
       {(screen === 'gallery' || screen === 'albums') && <>
@@ -171,25 +315,47 @@ export default function App() {
           <Text style={styles.h2}>{screen === 'albums' ? 'Albums' : 'My Gallery'}</Text>
           <TextInput value={query} onChangeText={setQuery} placeholder="Search photos and videos..." placeholderTextColor="#8aa393" style={styles.input} />
           <View style={styles.row}>{(['all', 'photo', 'video'] as const).map(f => <Pressable key={f} onPress={() => setFilter(f)} style={[styles.chip, filter === f && styles.chipActive]}><Text style={styles.chipText}>{f === 'all' ? 'All' : f === 'photo' ? 'Photos' : 'Videos'}</Text></Pressable>)}</View>
-          {screen === 'albums' && <View style={styles.row}>{['all', 'family', 'travel', 'work', 'favourites'].map(a => <Pressable key={a} onPress={() => setAlbum(a)} style={[styles.chip, album === a && styles.chipActive]}><Text style={styles.chipText}>{a}</Text></Pressable>)}</View>}
-          <Text style={styles.body}>{selected.size} selected {selected.size ? '· tap Clear' : ''}</Text>
+          <View style={styles.row}>{[{ id: 'all', name: 'All' }, ...albums, { id: 'favourites', name: 'Favourites' }].map(a => <Pressable key={a.id} onPress={() => setAlbum(a.id)} style={[styles.chip, album === a.id && styles.chipActive]}><Text style={styles.chipText}>{a.name}</Text></Pressable>)}</View>
+          {screen === 'albums' && <>
+            <View style={styles.row}>
+              <TextInput value={newAlbum} onChangeText={setNewAlbum} placeholder="New album name" placeholderTextColor="#8aa393" style={[styles.input, { flex: 1 }]} />
+              <Pressable style={styles.secondary} onPress={async () => { const kek = kekRef.current; if (!kek || !newAlbum.trim()) return; await saveAlbums([...albums, { id: Crypto.randomUUID(), name: newAlbum.trim() }], kek); setNewAlbum(''); }}><Text style={styles.secondaryText}>Create</Text></Pressable>
+            </View>
+            {albums.map(a => <View key={a.id} style={styles.row}>
+              <Text style={[styles.body, { flex: 1 }]}>{a.name} · {items.filter(i => i.meta.album === a.id).length}</Text>
+              <Pressable onPress={() => Alert.prompt?.('Rename album', '', async name => { const kek = kekRef.current; if (kek && name?.trim()) await saveAlbums(albums.map(x => x.id === a.id ? { ...x, name: name.trim() } : x), kek); })}><Text style={styles.green}>Rename</Text></Pressable>
+              <Pressable onPress={async () => { const kek = kekRef.current; if (!kek || albums.length <= 1) return; const fallback = albums.find(x => x.id !== a.id)!; for (const i of items.filter(i => i.meta.album === a.id)) await rewriteItem(i, { ...i.meta, album: fallback.id }); await saveAlbums(albums.filter(x => x.id !== a.id), kek); }}><Text style={styles.green}>Delete</Text></Pressable>
+            </View>)}
+          </>}
+          <Text style={styles.body}>{selected.size} selected</Text>
           {selected.size > 0 && <Pressable onPress={() => setSelected(new Set())}><Text style={styles.green}>Clear selection</Text></Pressable>}
         </View>
         <FlatList key={cols} data={visible} numColumns={cols} keyExtractor={i => i.id} contentContainerStyle={{ paddingHorizontal: 12, paddingBottom: 90 }}
           ListEmptyComponent={<Text style={styles.status}>Your vault is ready. Import your first photo or video.</Text>}
           renderItem={({ item }) => (
-            <Pressable style={{ width: size, height: size, margin: 2 }} onPress={() => setViewer(item)} onLongPress={() => setSelected(prev => { const n = new Set(prev); n.has(item.id) ? n.delete(item.id) : n.add(item.id); return n; })}>
-              <Image source={{ uri: item.uri }} style={styles.media} />
+            <Pressable style={{ width: size, height: size, margin: 2, backgroundColor: '#13271c' }} onPress={() => openViewer(item)} onLongPress={() => setSelected(prev => { const n = new Set(prev); n.has(item.id) ? n.delete(item.id) : n.add(item.id); return n; })}>
+              {item.uri ? <Image source={{ uri: item.uri }} style={styles.media} /> : <Text style={styles.videoBig}>▶</Text>}
               {selected.has(item.id) && <Text style={styles.check}>✓</Text>}
+              {item.meta.favourite && <Text style={styles.fav}>★</Text>}
               {item.meta.type.startsWith('video') && <Text style={styles.videoLabel}>▶ {item.meta.duration ? `${Math.floor(item.meta.duration / 60)}:${String(item.meta.duration % 60).padStart(2, '0')}` : ''}</Text>}
             </Pressable>
           )} />
       </>}
-      {screen === 'security' && <ScrollView contentContainerStyle={styles.page}><Text style={styles.h2}>Security</Text><Text style={styles.body}>Fingerprint / face and PIN protect this vault. It locks when the app goes to the background. Backup is {cloud ? 'ON' : 'OFF'}.</Text><Pressable style={styles.primary} onPress={lock}><Text style={styles.primaryText}>Lock vault now</Text></Pressable></ScrollView>}
-      {screen === 'settings' && <ScrollView contentContainerStyle={styles.page}><Text style={styles.h2}>Settings</Text><View style={styles.row}><Text style={[styles.body, { flex: 1 }]}>Cloud backup</Text><Switch value={cloud} onValueChange={v => { setCloud(v); setStatus(v ? 'Backup on. Connect storage in the web vault.' : 'Backup OFF. Nothing uploads.'); }} /></View><Text style={styles.body}>Version 1.0 · Photos stay on this phone unless you turn backup on.</Text><Text style={styles.status}>{status}</Text></ScrollView>}
+      {screen === 'security' && <ScrollView contentContainerStyle={styles.page}><Text style={styles.h2}>Security</Text><Text style={styles.body}>Fingerprint / face and PIN protect this vault. It locks when the app goes to the background, and decrypted previews are cleared. Backup is {cloud ? 'ON' : 'OFF'}.</Text><Pressable style={styles.primary} onPress={lock}><Text style={styles.primaryText}>Lock vault now</Text></Pressable></ScrollView>}
+      {screen === 'settings' && <ScrollView contentContainerStyle={styles.page}><Text style={styles.h2}>Settings</Text><View style={styles.row}><Text style={[styles.body, { flex: 1 }]}>Cloud backup</Text><Switch value={cloud} onValueChange={v => { setCloud(v); setStatus(v ? 'Backup is not connected in the app yet. Nothing uploads. Connect storage in the web vault.' : 'Backup OFF. Nothing uploads.'); }} /></View><Text style={styles.body}>Version 1.1 · Photos stay on this phone. Cloud backup in the app is not connected yet, so nothing uploads from here.</Text><Text style={styles.status}>{status}</Text></ScrollView>}
       <Nav />
-      <Modal visible={!!viewer} animationType="slide" onRequestClose={() => setViewer(null)}>
-        <View style={styles.root}>{viewer && <><Image source={{ uri: viewer.uri }} style={styles.viewer} resizeMode="contain" /><Text style={styles.status}>{viewer.meta.name}</Text><Pressable style={styles.primary} onPress={() => setViewer(null)}><Text style={styles.primaryText}>Close</Text></Pressable></>}</View>
+      <Modal visible={!!viewer} animationType="slide" onRequestClose={closeViewer}>
+        <View style={styles.root}>{viewer && <>
+          {viewer.meta.type.startsWith('video') && viewerUri ? <VideoPlayer uri={viewerUri} /> : <Image source={{ uri: viewerUri }} style={styles.viewer} resizeMode="contain" />}
+          <Text style={styles.status}>{viewer.meta.name}</Text>
+          <View style={styles.row}>
+            <Pressable style={styles.secondary} onPress={async () => { await rewriteItem(viewer, { ...viewer.meta, favourite: !viewer.meta.favourite }); closeViewer(); }}><Text style={styles.secondaryText}>{viewer.meta.favourite ? '★ Favourite' : '☆ Favourite'}</Text></Pressable>
+            <Pressable style={styles.secondary} onPress={() => exportItem(viewer)}><Text style={styles.secondaryText}>Save encrypted backup</Text></Pressable>
+            <Pressable style={styles.secondary} onPress={async () => { await FileSystem.deleteAsync(VAULT_DIR + viewer.file, { idempotent: true }); const kek = kekRef.current; closeViewer(); if (kek) await loadItems(kek); }}><Text style={styles.secondaryText}>Delete</Text></Pressable>
+          </View>
+          <View style={styles.row}>{albums.map(a => <Pressable key={a.id} style={styles.chip} onPress={async () => { await rewriteItem(viewer, { ...viewer.meta, album: a.id }); closeViewer(); setStatus(`Moved to ${a.name}.`); }}><Text style={styles.chipText}>Move: {a.name}</Text></Pressable>)}</View>
+          <Pressable style={styles.primary} onPress={closeViewer}><Text style={styles.primaryText}>Close</Text></Pressable>
+        </>}</View>
       </Modal>
     </View>
   );
@@ -214,7 +380,7 @@ const styles = StyleSheet.create({
   secondary: { borderColor: GREEN, borderWidth: 1, borderRadius: 12, padding: 12, alignItems: 'center' },
   secondaryText: { color: GREEN, fontWeight: '700' },
   header: { flexDirection: 'row', alignItems: 'center', gap: 10, padding: 14, paddingTop: 44, backgroundColor: '#0a120d' },
-  row: { flexDirection: 'row', gap: 10, flexWrap: 'wrap', alignItems: 'center' },
+  row: { flexDirection: 'row', gap: 10, flexWrap: 'wrap', alignItems: 'center', padding: 8 },
   stat: { flex: 1, backgroundColor: '#13271c', borderRadius: 14, padding: 16 },
   statNum: { color: '#fff', fontSize: 28, fontWeight: '800' },
   chip: { borderColor: '#294333', borderWidth: 1, borderRadius: 30, paddingHorizontal: 16, paddingVertical: 8 },
@@ -222,6 +388,8 @@ const styles = StyleSheet.create({
   chipText: { color: '#fff', fontWeight: '700', textTransform: 'capitalize' },
   media: { width: '100%', height: '100%' },
   check: { position: 'absolute', top: 6, left: 8, color: GREEN, fontSize: 22, fontWeight: '900' },
+  fav: { position: 'absolute', top: 6, right: 8, color: GREEN, fontSize: 18 },
+  videoBig: { color: GREEN, fontSize: 44, textAlign: 'center', marginTop: '35%' },
   videoLabel: { position: 'absolute', bottom: 6, right: 6, color: '#fff', backgroundColor: 'rgba(0,0,0,0.65)', paddingHorizontal: 6, borderRadius: 5 },
   nav: { position: 'absolute', bottom: 0, left: 0, right: 0, flexDirection: 'row', backgroundColor: '#0a120d', borderTopColor: '#294333', borderTopWidth: 1, paddingVertical: 10 },
   navBtn: { flex: 1, alignItems: 'center' },

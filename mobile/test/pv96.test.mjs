@@ -11,7 +11,7 @@ const src = fs.readFileSync(new URL('../src/pv96.ts', import.meta.url), 'utf8');
 assert.match(app, /Protected by 96/);
 assert.match(app, /columnsFor/);
 assert.match(app, /w >= 1400 \? 6 : w >= 1024 \? 4 : w >= 768 \? 3 : 2/);
-assert.match(app, /expo-local-authentication/);
+assert.match(app, /requireAuthentication: true/);
 assert.match(app, /expo-secure-store/);
 assert.match(app, /Backup is OFF|cloud/);
 assert.doesNotMatch(app, /vault-card|stat-card/);
@@ -29,3 +29,28 @@ const dek = aeskw(rawKek).decrypt(Uint8Array.from(atob(header.wrappedKey), c => 
 assert.equal(dek.length, 32);
 assert.throws(() => aeskw(randomBytes(32)).decrypt(Uint8Array.from(atob(header.wrappedKey), c => c.charCodeAt(0))));
 console.log('Photo Vault 96 mobile tests: 10/10 PASS');
+/* Audit fixes */
+const sec = fs.readFileSync(new URL('../src/security.ts', import.meta.url), 'utf8');
+assert.match(app, /requireAuthentication: true/);
+assert.doesNotMatch(app, /requireAuthentication: false/);
+assert.match(app, /clearDecryptedCache/);
+assert.doesNotMatch(app, /pv96-\$\{name\}/);
+assert.match(app, /deleteAssetsAsync/);
+assert.match(app, /canDeleteOriginal\(entry\)/);
+assert.match(app, /import-journal\.json/);
+assert.match(app, /recoverJournal/);
+assert.match(app, /VideoView/);
+assert.match(app, /expo-media-library/);
+assert.match(sec, /pbkdf2/);
+assert.match(sec, /PIN_ITERATIONS = 210000/);
+assert.match(app, /pv96-lockout/);
+// PBKDF2 PIN record behaviour with the same noble primitives security.ts uses
+const { pbkdf2 } = require('@noble/hashes/pbkdf2');
+const { sha256 } = require('@noble/hashes/sha256');
+const salt = randomBytes(16); const kek2 = randomBytes(32);
+const derived = pbkdf2(sha256, new TextEncoder().encode('8642'), salt, { c: 210000, dkLen: 32 });
+const wrapped = aeskw(derived).encrypt(kek2);
+assert.deepEqual(aeskw(derived).decrypt(wrapped), kek2);
+const wrong = pbkdf2(sha256, new TextEncoder().encode('0000'), salt, { c: 210000, dkLen: 32 });
+assert.throws(() => aeskw(wrong).decrypt(wrapped));
+console.log('Photo Vault 96 mobile audit tests: 16/16 PASS');

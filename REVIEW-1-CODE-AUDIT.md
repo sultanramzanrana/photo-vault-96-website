@@ -15,7 +15,7 @@ Scope checked: `public/index.html`, `public/styles.css`, `public/config.js`, `pu
 ## Not proven / not production-ready
 - Fingerprint/device authentication is a UI gate only; real MSR 4096 verification is not wired.
 - The prototype KEK is a non-extractable IndexedDB key, not Android Keystore/iOS Secure Enclave protection. Same-origin script compromise remains a web-prototype risk.
-- Google OAuth client ID is empty and no real Drive round trip has been verified.
+- Public OAuth client ID is configured (Testing mode) and no real Drive round trip has been verified.
 - Whole files are loaded into memory; large-video streaming/chunked encryption and resumable upload are not implemented.
 - Recovery, lost-device handling, family access, audit log, native Android/iPhone clients, and independent security review remain pending.
 - Google can observe encrypted blob count, approximate sizes, and timing.

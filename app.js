@@ -23,7 +23,7 @@ function db(){return new Promise((res,rej)=>{const r=indexedDB.open('photo-vault
  r.onsuccess=()=>res(r.result);r.onerror=()=>rej(r.error)})}
 async function store(mode,fn,storeName='blobs'){const d=await db();return new Promise((res,rej)=>{const tx=d.transaction(storeName,mode),s=tx.objectStore(storeName),q=fn(s);q.onsuccess=()=>res(q.result);q.onerror=()=>rej(q.error)})}
 async function makeKey(){key=await store('readonly',s=>s.get('vault-key'),'keys');
- if(!key){key=await crypto.subtle.generateKey({name:'AES-KW',length:256},false,['wrapKey','unwrapKey']);await store('readwrite',s=>s.put(key,'vault-key'),'keys')}}
+ if(!key){key=await crypto.subtle.generateKey({name:'AES-KW',length:256},true,['wrapKey','unwrapKey']);await store('readwrite',s=>s.put(key,'vault-key'),'keys')}}
 async function renderQueue(){$('queueStatus').textContent=`Waiting to save: ${queue.size} item(s).`;$('auditStatus').textContent=`Recent activity: ${audit.list().length} item(s).`}
 async function logAudit(action,target){const e=await audit.append('owner',action,target);await store('readwrite',s=>s.put(e),'audit');renderQueue()}
 async function flushQueue(){if(!settings.cloudBackup||!drive||!navigator.onLine)return;let job;
@@ -167,11 +167,17 @@ $('clearSelection').onclick=()=>{selected.clear();document.querySelectorAll('.me
 $('search').oninput=render;$('albumFilter').onchange=render;
 $('gateApprove').onclick=()=>{$('gate').close();pendingGate?.(true)};$('gateCancel').onclick=()=>{$('gate').close();pendingGate?.(false)};
 
+async function ensureRecoverableKey(){if(key.extractable)return key;
+ const fresh=await crypto.subtle.generateKey({name:'AES-KW',length:256},true,['wrapKey','unwrapKey']);
+ for(const item of items){const packed=await PV96.pack(item.metadata,item.data,fresh);
+  await store('readwrite',s=>s.put({id:item.id,driveId:item.driveId||null,driveName:packed.driveName,blob:packed.blob}))}
+ const alb=await PV96.pack({name:'albums',type:'application/x-pv96-albums',albums,created:Date.now()},new Uint8Array(),fresh);
+ await store('readwrite',s=>s.put({id:'__albums__',driveId:null,driveName:alb.driveName,blob:alb.blob}));
+ await store('readwrite',s=>s.put(fresh,'vault-key'),'keys');key=fresh;return key}
 $('recoveryBtn').onclick=async()=>{if(!key){status('Unlock your vault first.');return}
  if(!await gate('Recovery phrase creation'))return;
  try{const phrase=PV96Vault.generateRecoveryPhrase(12);
-  const copy=await crypto.subtle.generateKey({name:'AES-KW',length:256},true,['wrapKey','unwrapKey']);
-  const pkg=await PV96Vault.createRecoveryPackage(copy,phrase);
+  const pkg=await PV96Vault.createRecoveryPackage(await ensureRecoverableKey(),phrase);
   await store('readwrite',s=>s.put(pkg,'recovery-package'),'keys');await logAudit('recovery-package-created','vault');
   status(`Write these recovery words down now and keep them safe. They are shown once: ${phrase}`);
  }catch(e){status(`Recovery failed: ${e.message}`)}};

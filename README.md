@@ -12,7 +12,7 @@ Original photo/video vault prototype inspired by the self-hosted photo-backup ca
 ## Prototype now
 - Web upload, timeline gallery, albums, move between albums, date/name search, favourites, viewer, lock vault, duplicate detection, encrypted `.pv96` export/import, vault summary and online/offline status.
 - Storage is the user's own Google Drive, but only as random-name encrypted `.pv96` ciphertext blobs. Encryption happens on phone/browser before upload; filename, album, dates and thumbnail metadata are encrypted too. See `DRIVE-96-DESIGN.md`.
-- Chunked `.pv96` v2 (v1 readable), offline queue, resumable Drive upload, token-expiry handling, wrapped recovery package, family roles and hash-chained audit log are implemented and tested (92/92). Prototype stores the same `.pv96` blobs in IndexedDB until Google OAuth app-folder connection is wired; per-file AES-256-GCM keys are wrapped by the vault key.
+- Chunked `.pv96` v2 (v1 readable), offline queue, resumable Drive upload, token-expiry handling, wrapped recovery package, family roles and hash-chained audit log are implemented and tested (236/236 web + 26 mobile assertions). Prototype stores the same `.pv96` blobs in IndexedDB until the user turns backup ON and connects storage; per-file AES-256-GCM keys are wrapped by the vault key.
 - 96 approval gate UI for delete/share/download (prototype gate; production must call real MSR 4096 auth).
 
 ## Production readiness
