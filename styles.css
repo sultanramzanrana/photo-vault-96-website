@@ -47,3 +47,14 @@ dialog{border:0;border-radius:18px;padding:24px;max-width:420px;background:#0412
 .backup-warning{color:#ffd166;font-weight:650}
 #pinDialog{width:min(92vw,420px)}#pinInput{margin:12px 0}#pinError{color:#fda4af;min-height:24px}
 .tabs button{min-height:48px}
+
+/* End-level accessibility and marketing */
+.skip-link{position:absolute;left:-9999px;top:0;background:var(--pv-gold);color:#04150c;padding:12px 16px;z-index:20;font-weight:800}
+.skip-link:focus{left:12px;top:12px}
+:focus-visible{outline:3px solid var(--pv-teal);outline-offset:2px}
+button,.upload,.filter-btn{min-height:44px}
+.hero-logo{width:min(220px,60vw);height:auto;display:block;margin:auto;border-radius:28px}
+.protected-note{color:#b7c8bc}
+details{border-top:1px solid var(--pv-border);padding:12px 0}summary{cursor:pointer;font-weight:750;min-height:44px}
+.gallery-empty-action{margin-top:12px}
+@media(prefers-reduced-motion:reduce){*{transition:none!important;scroll-behavior:auto!important}.gallery-item:hover img{transform:none}}

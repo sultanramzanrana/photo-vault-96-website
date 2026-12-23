@@ -172,7 +172,7 @@ assert.match(js,/uploadBlobResumable/);
 /* Modern Bootstrap 5 + 12-column grid formula */
 const privacy=fs.readFileSync(P('../public/privacy.html',import.meta.url),'utf8');
 const terms=fs.readFileSync(P('../public/terms.html',import.meta.url),'utf8');
-const css=fs.readFileSync(P('../public/styles.css',import.meta.url),'utf8');
+const cssEnd=fs.readFileSync(P('../public/styles.css',import.meta.url),'utf8');
 for(const page of [html,privacy,terms]){
  assert.match(page,/bootstrap@5\.3\.3\/dist\/css\/bootstrap\.min\.css/);
  assert.match(page,/bootstrap@5\.3\.3\/dist\/js\/bootstrap\.bundle\.min\.js/);
@@ -187,8 +187,8 @@ assert.match(html,/id="gallery" class="gallery row g-3"/);
 assert.match(html,/id="albumCards" class="album-cards row g-3"/);
 assert.match(js,/col-6 col-md-4 col-lg-3 col-xxl-2 gallery-col/);
 assert.match(js,/col-12 col-md-6 col-lg-3/);
-assert.match(css,/Bootstrap 5 12-column grid/);
-assert.doesNotMatch(css,/\.gallery\{[^}]*grid-template-columns/);
+assert.match(cssEnd,/Bootstrap 5 12-column grid/);
+assert.doesNotMatch(cssEnd,/\.gallery\{[^}]*grid-template-columns/);
 /* Clean gallery: data only, no cards */
 assert.match(html,/Protected by 96/);
 assert.match(html,/gallery-top/);
@@ -197,8 +197,8 @@ assert.doesNotMatch(js,/vault-card|card-body|vault-badge/);
 assert.match(html,/data-viewer-action="delete"/);
 assert.match(html,/id="viewerMove"/);
 assert.match(js,/data-viewer-action/);
-assert.match(css,/\.gallery-item\{/);
-assert.match(css,/aspect-ratio:1\/1/);
+assert.match(cssEnd,/\.gallery-item\{/);
+assert.match(cssEnd,/aspect-ratio:1\/1/);
 /* Customer language only */
 for(const page of [html,privacy,terms]){
  assert.doesNotMatch(page,/prototype|\.pv96|blob|OAuth|client ID|MSR 4096|production-readiness|repository/i);
@@ -208,8 +208,8 @@ assert.match(html,/Restore backup/);
 assert.doesNotMatch(js,/Prototype unlocked|OAuth client ID|Encrypted Drive blob|fresh MSR/);
 assert.match(html,/logo-96\.svg/);
 assert.match(html,/favicon\.svg/);
-assert.match(css,/brand-logo/);
-assert.match(css,/#19c878/);
+assert.match(cssEnd,/brand-logo/);
+assert.match(cssEnd,/#19c878/);
 
 /* Sultan gallery design: 2/3/4/6, selection, filters, video duration, lazy, real counts */
 assert.doesNotMatch(js,/col-4 col-md-3 col-lg-2/);
@@ -220,9 +220,9 @@ assert.match(html,/id="selectedCount"/);
 assert.match(html,/id="clearSelection"/);
 assert.match(js,/selected=new Set\(\)/);
 assert.match(js,/media-check/);
-assert.match(css,/\.media-check\{/);
+assert.match(cssEnd,/\.media-check\{/);
 assert.match(js,/video-label/);
-assert.match(css,/\.video-label\{/);
+assert.match(cssEnd,/\.video-label\{/);
 assert.match(js,/fmtDuration/);
 assert.match(js,/videoDuration\(file\)/);
 assert.match(js,/img\.loading='lazy'/);
@@ -231,7 +231,7 @@ assert.match(html,/id="photoCount"/);
 assert.match(html,/id="videoCount"/);
 assert.match(html,/Search photos and videos/);
 assert.doesNotMatch(html+js,/unsplash|248|sample items/i);
-assert.match(css,/--pv-bg:#080d0b/);
+assert.match(cssEnd,/--pv-bg:#080d0b/);
 /* Offline-first: PIN, cloud OFF default, auto-lock, verified import, nav, docs */
 assert.equal(V.validPin('123456'),false); // PIN v4: 6-digit no longer allowed for new records
 assert.equal(V.validPin('12345678'),true);
@@ -381,3 +381,24 @@ console.log('Photo Vault 96 tests: 238/238 PASS');
  await assert.rejects(()=>drive.uploadBlob('family-photo.jpg',new Blob(['x'])));
  console.log('drive round-trip mock tests: 5/5 PASS');
 }
+// End-level website (DeepSeek ideas applied)
+assert.match(html,/Your photos\. Only on your device\./);
+assert.match(html,/No cloud by default/);
+assert.match(html,/How it works/);
+assert.match(html,/Your privacy, plainly/);
+assert.match(html,/Does it really work offline\?/);
+assert.match(html,/Protected by 96 — local encryption, offline-only/);
+assert.doesNotMatch(html,/unhackable|military-grade|bank-level/i);
+assert.match(html,/skip-link/);
+assert.match(html,/id="recoveryWarning"/);
+assert.match(html,/col-lg-7/);assert.match(html,/col-lg-5/);assert.match(html,/offset-lg-2/);
+assert.doesNotMatch(html,/vault-card/);
+assert.match(js,/data-empty-import/);
+assert.match(js,/checkRecoveryWarning/);
+assert.match(js,/Import without recovery words/);
+assert.match(js,/aria-pressed/);
+const cssFinal=fs.readFileSync(P('../public/styles.css',import.meta.url),'utf8');
+assert.match(cssFinal,/prefers-reduced-motion/);
+assert.match(cssFinal,/min-height:44px/);
+assert.match(cssFinal,/:focus-visible/);
+console.log('end-level assertions ok');

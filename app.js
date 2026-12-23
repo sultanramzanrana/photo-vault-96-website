@@ -64,14 +64,14 @@ async function render(){previewUrls.forEach(u=>URL.revokeObjectURL(u));previewUr
    const label=document.createElement('span');label.className='video-label';label.textContent='▶'+(fmtDuration(m.duration)?' '+fmtDuration(m.duration):'');
    v.addEventListener('loadedmetadata',()=>{label.textContent='▶ '+fmtDuration(v.duration);m.duration=v.duration});
    open.append(v,label);observeLazy(v)}
-  else{const img=document.createElement('img');img.alt='';img.loading='lazy';img.decoding='async';img.src=url;open.append(img)}
+  else{const img=document.createElement('img');img.alt=m.name;img.loading='lazy';img.decoding='async';img.src=url;open.append(img)}
   open.onclick=()=>action('open',item,url);
   const check=document.createElement('input');check.type='checkbox';check.className='media-check';check.checked=selected.has(item.id);
   check.setAttribute('aria-label',`Select ${m.name}`);
   check.onchange=()=>{check.checked?selected.add(item.id):selected.delete(item.id);renderSelection()};
   wrap.append(open,check);cell.append(wrap);g.append(cell)}
  renderAlbums();renderSummary();
- if(!g.children.length)g.innerHTML=`<p class="col-12 gallery-empty">${items.length?'No photos or videos match.':'Upload your first photo or video to keep it private.'}</p>`}
+ if(!g.children.length)g.innerHTML=`<div class="col-12 gallery-empty"><p>${items.length?'No photos or videos match. Try another search.':'Your vault is ready. Import your first photo or video to keep it private.'}</p>${items.length?'':'<button type="button" class="btn btn-warning gallery-empty-action" data-empty-import>Import photos/videos</button>'}</div>`}
 function albumName(id){return albums.find(a=>a.id===id)?.name||id}
 function syncAlbumOptions(){const opts=albums.map(a=>`<option value="${esc(a.id)}">${esc(a.name)}</option>`).join('');
  $('albumFilter').innerHTML='<option value="all">All albums</option>'+opts+'<option value="favourites">Favourites</option>';
@@ -93,7 +93,7 @@ async function gate(name,target){const action=name.toLowerCase().replace(/\s+/g,
   catch(e){status('96 approval did not complete. Nothing was changed.');return false}}
  return new Promise(resolve=>{pendingGate=resolve;$('gateText').textContent=`Please confirm to ${name.toLowerCase()}.`;$('gate').showModal()})}
 async function action(a,item,url){try{if(!key){status('Unlock your vault first.');return}
- if(a==='open'){viewerItem=item;viewerUrl=url;$('viewerBody').innerHTML=item.metadata.type.startsWith('video')?`<video controls autoplay src="${url}"></video>`:`<img alt="" src="${url}">`;$('viewerName').textContent=item.metadata.name;$('viewerMove').value=item.metadata.album;document.querySelector('[data-viewer-action="fav"]').textContent=item.metadata.favourite?'★':'☆';$('viewer').showModal();return}
+ if(a==='open'){viewerItem=item;viewerUrl=url;$('viewerBody').innerHTML=item.metadata.type.startsWith('video')?`<video controls autoplay src="${url}"></video>`:`<img alt="${esc(item.metadata.name)}" src="${url}">`;$('viewerName').textContent=item.metadata.name;$('viewerMove').value=item.metadata.album;document.querySelector('[data-viewer-action="fav"]').textContent=item.metadata.favourite?'★':'☆';$('viewer').showModal();return}
  if(a==='fav'){item.metadata.favourite=!item.metadata.favourite;await saveItem(item);closeViewer();return load()}
  if(a==='move'){item.metadata.album=$('viewerMove').value;await saveItem(item);status(`Moved to ${albumName(item.metadata.album)}.` );closeViewer();return load()}
  const confirmed=await gate(a[0].toUpperCase()+a.slice(1),item.driveName);if(!PV96Vault.canExport(!!key,confirmed)){status('Cancelled. Nothing was shared or removed.');return}await logAudit(a,item.driveName);
@@ -102,7 +102,7 @@ async function action(a,item,url){try{if(!key){status('Unlock your vault first.'
  if(a==='export'){const packed=await PV96.pack(item.metadata,item.data,key);const u=URL.createObjectURL(new Blob([packed.blob],{type:'application/octet-stream'}));const link=document.createElement('a');link.href=u;link.download=packed.driveName;link.click();setTimeout(()=>URL.revokeObjectURL(u),1000);status('Backup saved. Keep it somewhere safe.')}
  if(a==='share'){if(navigator.share)await navigator.share({title:item.metadata.name,text:'Shared from Photo Vault 96'});else status('Sharing is not available in this browser.')}
  }catch(e){status(`Action failed: ${e.message}`)}}
-async function openVault(){if(!key)await makeKey();$('unlockBtn').textContent='Vault unlocked ✓';$('lockBtn').hidden=false;$('protectionStatus').textContent='96 Protected · Unlocked';$('securityStatus').textContent='Unlocked on this device';$('deviceStatus').textContent='Unlocked on this device';$('keyStatus').textContent='Protected on this device';$('welcomePanel').hidden=true;$('homePanel').hidden=false;queue=PV96Vault.createQueue(await store('readonly',s=>s.getAll(),'queue'));audit=PV96Vault.createAuditLog(await store('readonly',s=>s.getAll(),'audit'));renderQueue();status(navigator.onLine?'Welcome back. Your vault is open.':'You are offline. Your vault is open on this device.');await load();armAutoLock()}
+async function openVault(){if(!key)await makeKey();$('unlockBtn').textContent='Vault unlocked ✓';$('lockBtn').hidden=false;$('protectionStatus').textContent='96 Protected · Unlocked';$('securityStatus').textContent='Unlocked on this device';$('deviceStatus').textContent='Unlocked on this device';$('keyStatus').textContent='Protected on this device';$('welcomePanel').hidden=true;$('marketing').hidden=true;checkRecoveryWarning();$('homePanel').hidden=false;queue=PV96Vault.createQueue(await store('readonly',s=>s.getAll(),'queue'));audit=PV96Vault.createAuditLog(await store('readonly',s=>s.getAll(),'audit'));renderQueue();status(navigator.onLine?'Welcome back. Your vault is open.':'You are offline. Your vault is open on this device.');await load();armAutoLock()}
 function askPin(mode){pinMode=mode;$('pinTitle').textContent=mode==='setup'?'Create your PIN':mode==='change'?'Set a new PIN':'Enter your PIN';$('pinText').textContent=mode==='unlock'?'Your vault works without internet.':'Choose 8 to 12 numbers, or a passphrase of 12 or more characters. You will use this to open your vault, even without internet.';$('pinInput').value='';$('pinError').textContent='';$('pinDialog').showModal();$('pinInput').focus();return new Promise(r=>pinResolve=r)}
 $('pinCancel').onclick=()=>{$('pinDialog').close();pinResolve?.(false)};
 $('pinSubmit').onclick=async()=>{const pin=$('pinInput').value.trim();
@@ -118,9 +118,9 @@ $('unlockBtn').onclick=async()=>{try{const record=await store('readonly',s=>s.ge
   const ok=await askPin(record?'unlock':'setup');if(!ok)return;
   await openVault()}catch(e){status(`Could not open the vault: ${e.message}`)}};
 $('pinBtn').onclick=async()=>{if(!key){status('Unlock your vault first.');return}if(await askPin('change'))status('Your PIN has been changed.')};
-function lockVault(){clearTimeout(autoLockTimer);previewUrls.forEach(u=>URL.revokeObjectURL(u));previewUrls=[];items=[];key=null;drive=null;selected.clear();mediaFilter='all';document.querySelectorAll('[data-media-filter]').forEach(b=>b.classList.toggle('active',b.dataset.mediaFilter==='all'));renderSelection();
+function lockVault(){clearTimeout(autoLockTimer);previewUrls.forEach(u=>URL.revokeObjectURL(u));previewUrls=[];items=[];key=null;drive=null;selected.clear();mediaFilter='all';document.querySelectorAll('[data-media-filter]').forEach(b=>{b.classList.toggle('active',b.dataset.mediaFilter==='all');b.setAttribute('aria-pressed',String(b.dataset.mediaFilter==='all'))});renderSelection();
  $('gallery').innerHTML='';$('albumCards').innerHTML='';$('search').value='';closeViewer();
- $('lockBtn').hidden=true;$('unlockBtn').textContent='Unlock vault';$('protectionStatus').textContent='96 Protected · Locked';$('securityStatus').textContent='Locked until you unlock it';$('deviceStatus').textContent='Locked until you unlock it';$('homePanel').hidden=true;$('welcomePanel').hidden=false;$('driveBtn').textContent='Connect storage';renderCloud();renderSummary();status('Vault locked.')}
+ $('lockBtn').hidden=true;$('unlockBtn').textContent='Unlock vault';$('protectionStatus').textContent='96 Protected · Locked';$('securityStatus').textContent='Locked until you unlock it';$('deviceStatus').textContent='Locked until you unlock it';$('homePanel').hidden=true;$('welcomePanel').hidden=false;$('marketing').hidden=false;$('driveBtn').textContent='Connect storage';renderCloud();renderSummary();status('Vault locked.')}
 $('lockBtn').onclick=lockVault;
 function armAutoLock(){clearTimeout(autoLockTimer);if(!key||!settings.autoLockMinutes)return;autoLockTimer=setTimeout(()=>{if(key){lockVault();status('Vault locked automatically.')}},settings.autoLockMinutes*60000)}
 ['pointerdown','keydown'].forEach(ev=>window.addEventListener(ev,()=>{if(key)armAutoLock()},{passive:true}));
@@ -142,7 +142,7 @@ $('driveBtn').onclick=()=>{if(!settings.cloudBackup){status('Backup is off. Turn
  if(!window.google?.accounts?.oauth2){status('Storage connection could not start. Please try again.');return}
  const client=google.accounts.oauth2.initTokenClient({client_id:clientId,scope:PV96Drive.scope,callback:async r=>{if(r.error){status('Storage connection failed. Please try again.');return}drive=PV96Drive.createDriveSync({accessToken:r.access_token,expiresAt:Date.now()+(r.expires_in||3600)*1000,onTokenExpired:()=>{status('Storage connection expired. Please connect storage again; your items are safe.');$('driveStatus').textContent='Storage · Please connect again'}});$('driveBtn').textContent='Storage connected ✓';$('driveStatus').textContent='Backup is on · Connected';status('Storage connected. Backup is on.');if(key){await flushQueue();await load()}}});
  client.requestAccessToken()};
-$('fileInput').onchange=async e=>{if(!key){status('Unlock your vault first.');return}try{let done=0,skipped=0;$('importStates').innerHTML='';$('importProgress').value=0;
+$('fileInput').onchange=async e=>{if(!key){status('Unlock your vault first.');e.target.value='';return}try{if(!await checkRecoveryWarning()&&!items.length){if(!await gate('Import without recovery words')){status('Import stopped. Create recovery words in Settings first.');e.target.value='';return}}let done=0,skipped=0;$('importStates').innerHTML='';$('importProgress').value=0;
  const totalBytes=[...e.target.files].reduce((n,f)=>n+f.size,0);
  if(navigator.storage?.estimate){const est=await navigator.storage.estimate();if(!PV96Vault.hasStorageSpace(est.usage||0,est.quota||0,totalBytes))throw new Error('Not enough space on this device. Nothing was added and your originals are untouched.')}
  for(const file of e.target.files){const state=document.createElement('li');state.textContent=`${file.name}: Reading`; $('importStates').append(state);if(!/^(image|video)\//.test(file.type)||!file.size)throw new Error(`${file.name}: only non-empty photo/video files are accepted.`);if(file.size>512*1024*1024)throw new Error(`${file.name}: file is too large. Maximum size is 512 MB.`);status(`Adding ${++done} of ${e.target.files.length} to your vault…`);state.textContent=`${file.name}: Protecting`;const data=await file.arrayBuffer();const contentHash=await PV96.contentHash(data);let duration;if(file.type.startsWith('video'))duration=await videoDuration(file);
@@ -185,7 +185,7 @@ $('recoveryBtn').onclick=async()=>{if(!key){status('Unlock your vault first.');r
  try{const phrase=PV96Vault.generateRecoveryPhrase(12);
   const pkg=await PV96Vault.createRecoveryPackage(await ensureRecoverableKey(),phrase);
   await store('readwrite',s=>s.put(pkg,'recovery-package'),'keys');await logAudit('recovery-package-created','vault');
-  status(`Write these recovery words down now and keep them safe. They are shown once: ${phrase}`);
+  checkRecoveryWarning();status(`Write these recovery words down now and keep them safe. They are shown once: ${phrase}`);
  }catch(e){status(`Recovery failed: ${e.message}`)}};
 
 $('createVaultBtn').onclick=()=>$('unlockBtn').click();
@@ -198,3 +198,6 @@ $('diagnosticsBtn').onclick=async()=>{if(!key){$('diagnosticsStatus').textConten
  const ok=await audit.verify();$('diagnosticsStatus').textContent=ok?`Your vault looks healthy. ${items.length} item(s) saved on this device.`:'Something needs attention. Your photos were not changed.'};
 (async()=>{try{const record=await store('readonly',s=>s.get('pin-record'),'keys');
  if(record){$('createVaultBtn').textContent='Unlock My Vault';document.querySelector('#welcomePanel h1').textContent='Welcome back.'}}catch{}})();
+
+document.addEventListener('click',e=>{if(e.target.closest('[data-empty-import]'))document.querySelector('[data-view="import"]').click()});
+async function checkRecoveryWarning(){try{const pkg=await store('readonly',s=>s.get('recovery-package'),'keys');$('recoveryWarning').hidden=!!pkg;return !!pkg}catch{return false}}
