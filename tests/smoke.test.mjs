@@ -229,18 +229,21 @@ assert.match(html,/Search photos and videos/);
 assert.doesNotMatch(html+js,/unsplash|248|sample items/i);
 assert.match(css,/--pv-bg:#080d0b/);
 /* Offline-first: PIN, cloud OFF default, auto-lock, verified import, nav, docs */
-assert.equal(V.validPin('123456'),true);
+assert.equal(V.validPin('123456'),false); // PIN v4: 6-digit no longer allowed for new records
+assert.equal(V.validPin('12345678'),true);
+assert.equal(V.validPin('correct horse battery'),true);
 assert.equal(V.validPin('1234'),false);
 assert.equal(V.validPin('123'),false);
 assert.equal(V.validPin('12a4'),false);
-const pinRecord=await V.createPinRecord('864200');
-assert.doesNotMatch(JSON.stringify(pinRecord),/864200/);
-assert.equal(await V.verifyPin(pinRecord,'864200'),true);
+const pinRecord=await V.createPinRecord('86420013');
+assert.equal(pinRecord.v,4);
+assert.doesNotMatch(JSON.stringify(pinRecord),/86420013/);
+assert.equal(await V.verifyPin(pinRecord,'86420013'),true);
 assert.equal(await V.verifyPin(pinRecord,'000000'),false);
 assert.equal(V.PIN_ITERATIONS,600000);
 assert.equal(V.pinDelayMs(2),0);
 assert.ok(V.pinDelayMs(3)>=1000);
-assert.ok(V.pinDelayMs(20)<=300000);
+assert.equal(V.pinDelayMs(20),900000); // v4 cap 15 min
 assert.equal(V.DEFAULT_SETTINGS.cloudBackup,false);
 assert.equal(V.normalizeSettings({}).cloudBackup,false);
 assert.equal(V.normalizeSettings({cloudBackup:true,autoLockMinutes:99}).autoLockMinutes,5);

@@ -10,7 +10,7 @@ import * as Sharing from 'expo-sharing';
 import * as DocumentPicker from 'expo-document-picker';
 import { VideoView, useVideoPlayer } from 'expo-video';
 import { contentHash, kekFromHex, kekToHex, newKek, packPv96, unpackPv96, MediaMeta } from './src/pv96';
-import { createPinRecord, openPinRecord, pinDelayMs, canDeleteOriginal, reconcileAction, mediaTooLarge, MAX_MEDIA_BYTES, JournalEntry, PinRecord } from './src/security';
+import { createPinRecord, openPinRecord, pinDelayMs, validNewPin, pinNeedsUpgrade, canDeleteOriginal, reconcileAction, mediaTooLarge, MAX_MEDIA_BYTES, JournalEntry, PinRecord } from './src/security';
 import { File as FSFile } from 'expo-file-system';
 
 type Item = { id: string; file: string; meta: MediaMeta; uri: string };
@@ -192,7 +192,7 @@ export default function App() {
 
   const createVault = async () => {
     if (busy) return;
-    if (!/^\d{6,12}$/.test(pin)) { setStatus('Choose a 6 to 12 digit PIN, then tap Create My Vault.'); return; }
+    if (!validNewPin(pin)) { setStatus('Choose an 8 to 12 digit PIN or a passphrase of 12 or more characters, then tap Create My Vault.'); return; }
     setBusy(true); setStatus('Creating your vault...');
     try {
       await FileSystem.makeDirectoryAsync(VAULT_DIR, { intermediates: true }).catch(() => {});
@@ -225,9 +225,16 @@ export default function App() {
       setPin(''); return;
     }
     await SecureStore.deleteItemAsync('pv96-lockout').catch(() => {});
+    // PIN v4 upgrade: re-wrap under Argon2id when the secret already meets
+    // v4 policy; a legacy short PIN keeps working and must be changed by user.
+    let upgradeNote = '';
+    if (pinNeedsUpgrade(JSON.parse(raw) as PinRecord)) {
+      if (validNewPin(pin)) { await SecureStore.setItemAsync('pv96-pin-v2', JSON.stringify(createPinRecord(pin, kek))).catch(() => {}); }
+      else upgradeNote = ' Please set a stronger 8+ digit PIN or passphrase.';
+    }
     kekRef.current = kek; setPin('');
     await reconcileJournalWithKey(kek); await loadItems(kek); setScreen('home');
-    setStatus('Vault unlocked. Works without internet.');
+    setStatus('Vault unlocked. Works without internet.' + upgradeNote);
     } catch (e: any) { const msg = `Unlock failed: ${e?.message || 'unknown error'}`; setStatus(msg); Alert.alert('Photo Vault 96', msg); }
     finally { setBusy(false); }
   };
@@ -377,8 +384,8 @@ export default function App() {
         <Text style={styles.sub}>Your photos · Our security</Text>
         <Text style={styles.h2}>{hasVault ? 'Unlock your vault' : 'Your private world.'}</Text>
         <Text style={styles.body}>Protected on this phone. Works without internet. Backup is OFF unless you turn it on.</Text>
-        <Text style={styles.pinLabel}>{hasVault ? 'Enter your PIN' : 'Create a PIN (6 to 12 digits)'}</Text>
-        <TextInput value={pin} onChangeText={t => setPin(t.replace(/[^0-9]/g, ''))} keyboardType="number-pad" secureTextEntry maxLength={12} placeholder={hasVault ? 'PIN' : '6-12 digit PIN'} placeholderTextColor="#8aa393" style={styles.input} editable={!busy} />
+        <Text style={styles.pinLabel}>{hasVault ? 'Enter your PIN' : 'Create a PIN (8 to 12 digits) or passphrase'}</Text>
+        <TextInput value={pin} onChangeText={setPin} secureTextEntry maxLength={128} placeholder={hasVault ? 'PIN or passphrase' : '8-12 digit PIN or passphrase'} placeholderTextColor="#8aa393" style={styles.input} editable={!busy} />
         <Pressable style={[styles.primary, busy && styles.primaryBusy]} disabled={busy} onPress={hasVault ? unlockWithPin : createVault}>
           {busy ? <ActivityIndicator color="#04150c" /> : <Text style={styles.primaryText}>{hasVault ? 'Unlock My Vault' : 'Create My Vault'}</Text>}
         </Pressable>

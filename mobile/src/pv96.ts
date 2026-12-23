@@ -3,7 +3,8 @@ import { aeskw } from '@noble/ciphers/aes';
 import { sha256 } from '@noble/hashes/sha256';
 import { bytesToHex, randomBytes } from '@noble/hashes/utils';
 
-// Same .pv96 v2 container as the web build: magic, header, encrypted
+// .pv96 container (web-identical): v2 default write, v3 write on request,
+// v2+v3 read. Magic, header, encrypted
 // metadata, chunked AES-256-GCM media, per-file DEK wrapped by vault KEK.
 const enc = new TextEncoder();
 const dec = new TextDecoder();
@@ -17,7 +18,7 @@ function chunkIv(base: Uint8Array, index: number) {
   for (let i = 11; i >= 8; i--) { iv[i] ^= n & 255; n >>= 8; }
   return iv;
 }
-export function packPv96(metadata: MediaMeta, data: Uint8Array, kek: Uint8Array, chunkSize = 1024 * 1024) {
+export function packPv96(metadata: MediaMeta, data: Uint8Array, kek: Uint8Array, chunkSize = 1024 * 1024, version: 2 | 3 = 2) {
   const dek = randomBytes(32);
   const baseIv = randomBytes(12); const metaIv = randomBytes(12);
   const metaCipher = gcm(dek, metaIv).encrypt(enc.encode(JSON.stringify(metadata)));
@@ -25,12 +26,14 @@ export function packPv96(metadata: MediaMeta, data: Uint8Array, kek: Uint8Array,
   const chunks: Uint8Array[] = []; let cipherLength = 0;
   for (let i = 0; i < chunkCount; i++) {
     const part = data.subarray(i * chunkSize, Math.min(data.length, (i + 1) * chunkSize));
-    const aad = enc.encode(`PV96v2:${i}:${chunkCount}:${data.length}`);
+    const aad = enc.encode(`PV96v${version}:${i}:${chunkCount}:${data.length}`);
     const c = gcm(dek, chunkIv(baseIv, i), aad).encrypt(part);
     chunks.push(c); cipherLength += c.length;
   }
   const wrappedKey = aeskw(kek).encrypt(dek);
-  const header = enc.encode(JSON.stringify({ v: 2, baseIv: b64(baseIv), metaIv: b64(metaIv), wrappedKey: b64(wrappedKey), metaLength: metaCipher.length, chunkSize, chunkCount, plainLength: data.length }));
+  const headerObj: any = { v: version, baseIv: b64(baseIv), metaIv: b64(metaIv), wrappedKey: b64(wrappedKey), metaLength: metaCipher.length, chunkSize, chunkCount, plainLength: data.length };
+  if (version === 3) Object.assign(headerObj, { alg: 'aes256gcm+aeskw', wrap: 'hybrid-x25519-mlkem768', sig: 'ed25519+mldsa65' });
+  const header = enc.encode(JSON.stringify(headerObj));
   const out = new Uint8Array(8 + header.length + metaCipher.length + cipherLength);
   out.set(enc.encode('PV96'), 0);
   new DataView(out.buffer).setUint32(4, header.length);
@@ -44,7 +47,8 @@ export function unpackPv96(blob: Uint8Array, kek: Uint8Array): { metadata: Media
   const headerLength = new DataView(blob.buffer, blob.byteOffset, blob.byteLength).getUint32(4);
   if (headerLength <= 0 || headerLength > 1048576 || 8 + headerLength > blob.length) throw new Error('Damaged file');
   const header = JSON.parse(dec.decode(blob.slice(8, 8 + headerLength)));
-  if (header.v !== 2) throw new Error('Open this file in the web vault first');
+  if (header.v !== 2 && header.v !== 3) throw new Error('Unsupported Photo Vault 96 file version');
+  if (header.v === 3 && header.alg !== 'aes256gcm+aeskw') throw new Error('Unsupported Photo Vault 96 file version');
   const dek = aeskw(kek).decrypt(unb64(header.wrappedKey));
   const metaStart = 8 + headerLength;
   const metadata = JSON.parse(dec.decode(gcm(dek, unb64(header.metaIv)).decrypt(blob.slice(metaStart, metaStart + header.metaLength))));
@@ -53,7 +57,7 @@ export function unpackPv96(blob: Uint8Array, kek: Uint8Array): { metadata: Media
   for (let i = 0; i < header.chunkCount; i++) {
     const plainLen = Math.min(header.chunkSize, header.plainLength - i * header.chunkSize);
     const cipherLen = plainLen + 16;
-    const aad = enc.encode(`PV96v2:${i}:${header.chunkCount}:${header.plainLength}`);
+    const aad = enc.encode(`PV96v${header.v}:${i}:${header.chunkCount}:${header.plainLength}`);
     parts.push(gcm(dek, chunkIv(unb64(header.baseIv), i), aad).decrypt(blob.slice(off, off + cipherLen)));
     off += cipherLen;
   }

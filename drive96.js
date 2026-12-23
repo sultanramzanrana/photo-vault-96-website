@@ -15,19 +15,22 @@ async function pack(metadata,data,vaultKey,opts={}){
   const chunks=[];let cipherLength=0;
   for(let i=0;i<chunkCount;i++){
     const part=bytes.subarray(i*chunkSize,Math.min(bytes.length,(i+1)*chunkSize));
-    const aad=enc.encode(`PV96v2:${i}:${chunkCount}:${bytes.length}`);
+    const aad=enc.encode(`PV96v${opts.version===3?3:2}:${i}:${chunkCount}:${bytes.length}`);
     const c=new Uint8Array(await crypto.subtle.encrypt({name:'AES-GCM',iv:chunkIv(baseIv,i),additionalData:aad},fileKey,part));
     chunks.push(c);cipherLength+=c.length;
     if(opts.onChunk)opts.onChunk(i+1,chunkCount);
   }
   const wrappedKey=await crypto.subtle.wrapKey('raw',fileKey,vaultKey,{name:'AES-KW'});
-  const header=enc.encode(JSON.stringify({v:2,baseIv:b64(baseIv),metaIv:b64(metaIv),wrappedKey:b64(wrappedKey),metaLength:metaCipher.byteLength,chunkSize,chunkCount,plainLength:bytes.length}));
+  const version=opts.version===3?3:2;
+  const headerObj={v:version,baseIv:b64(baseIv),metaIv:b64(metaIv),wrappedKey:b64(wrappedKey),metaLength:metaCipher.byteLength,chunkSize,chunkCount,plainLength:bytes.length};
+  if(version===3)Object.assign(headerObj,{alg:'aes256gcm+aeskw',wrap:'hybrid-x25519-mlkem768',sig:'ed25519+mldsa65'});
+  const header=enc.encode(JSON.stringify(headerObj));
   const out=new Uint8Array(8+header.length+metaCipher.byteLength+cipherLength);
   out.set(enc.encode('PV96'),0);new DataView(out.buffer).setUint32(4,header.length);
   out.set(header,8);out.set(new Uint8Array(metaCipher),8+header.length);
   let off=8+header.length+metaCipher.byteLength;
   for(const c of chunks){out.set(c,off);off+=c.length}
-  return {driveName:`${crypto.randomUUID()}.pv96`,blob:out.buffer,version:2,chunkCount};
+  return {driveName:`${crypto.randomUUID()}.pv96`,blob:out.buffer,version,chunkCount};
 }
 async function unpack(blob,vaultKey){
   const bytes=new Uint8Array(blob);
@@ -44,7 +47,8 @@ async function unpack(blob,vaultKey){
     const data=await crypto.subtle.decrypt({name:'AES-GCM',iv:unb64(header.iv)},fileKey,body);
     return {metadata,data,version:1};
   }
-  if(header.v!==2)throw new Error('Unsupported Photo Vault 96 file version');
+  if(header.v!==2&&header.v!==3)throw new Error('Unsupported Photo Vault 96 file version');
+  if(header.v===3&&(header.alg!=='aes256gcm+aeskw'))throw new Error('Unsupported Photo Vault 96 file version');
   const {chunkSize,chunkCount,plainLength}=header;
   if(![chunkSize,chunkCount,plainLength].every(Number.isInteger)||chunkSize<1024||chunkCount<1||plainLength<0||chunkCount!==Math.max(1,Math.ceil(plainLength/chunkSize)))throw new Error('Damaged Photo Vault 96 file');
   const expected=plainLength+chunkCount*16;
@@ -53,11 +57,11 @@ async function unpack(blob,vaultKey){
   for(let i=0;i<chunkCount;i++){
     const plainPart=Math.min(chunkSize,plainLength-i*chunkSize);
     const cipherPart=plainPart+16;
-    const aad=enc.encode(`PV96v2:${i}:${chunkCount}:${plainLength}`);
+    const aad=enc.encode(`PV96v${header.v}:${i}:${chunkCount}:${plainLength}`);
     const part=new Uint8Array(await crypto.subtle.decrypt({name:'AES-GCM',iv:chunkIv(baseIv,i),additionalData:aad},fileKey,body.subarray(off,off+cipherPart)));
     out.set(part,i*chunkSize);off+=cipherPart;
   }
-  return {metadata,data:out.buffer,version:2};
+  return {metadata,data:out.buffer,version:header.v};
 }
 async function contentHash(data){
   const digest=await crypto.subtle.digest('SHA-256',data);

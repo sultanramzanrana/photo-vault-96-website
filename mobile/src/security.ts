@@ -1,47 +1,58 @@
 import { aeskw } from '@noble/ciphers/aes';
 import { pbkdf2 } from '@noble/hashes/pbkdf2';
+import { argon2id } from '@noble/hashes/argon2';
 import { sha256 } from '@noble/hashes/sha256';
 import { bytesToHex, hexToBytes, randomBytes } from '@noble/hashes/utils';
 
 // PIN protection: PBKDF2-HMAC-SHA256 (expensive KDF), never plain SHA-256.
 // The PIN-derived key both verifies the PIN and wraps a copy of the vault KEK,
 // so PIN unlock does not need the biometric-bound key copy.
-export const PIN_ITERATIONS = 310000;
+export const PIN_ITERATIONS = 310000; // legacy PBKDF2 records only
+// PIN v4 (quantum rollout): 8-12 digit PIN or 12+ char passphrase, Argon2id.
+export const ARGON2_PARAMS = { t: 3, m: 65536, p: 4, dkLen: 32 };
 export const MAX_MEDIA_BYTES = 100 * 1024 * 1024;
-export const validNewPin = (pin: string) => /^\d{6,12}$/.test(pin);
+export const validNewPin = (pin: string) => /^\d{8,12}$/.test(pin) || (pin.length >= 12 && !/^\d+$/.test(pin));
+export const pinNeedsUpgrade = (r: PinRecord | null) => !r || r.v !== 4;
 const enc = new TextEncoder();
 
 // No separate PIN hash is stored: correct-PIN proof is AES-KW unwrap success only.
-export type PinRecord = { v: 2 | 3; salt: string; hash?: string; wrappedKek: string; iterations: number };
+export type PinRecord = { v: 2 | 3 | 4; salt: string; hash?: string; wrappedKek: string; iterations: number; kdf?: string; params?: typeof ARGON2_PARAMS };
 
 function derive(pin: string, salt: Uint8Array, iterations: number) {
   return pbkdf2(sha256, enc.encode(pin), salt, { c: iterations, dkLen: 32 });
 }
 
 export function createPinRecord(pin: string, kek: Uint8Array): PinRecord {
-  if (!validNewPin(pin)) throw new Error('PIN must be 6 to 12 numbers');
+  if (!validNewPin(pin)) throw new Error('Use an 8 to 12 number PIN or a passphrase of 12 or more characters');
   const salt = randomBytes(16);
-  const derived = derive(pin, salt, PIN_ITERATIONS);
+  const derived = argon2id(enc.encode(pin), salt, ARGON2_PARAMS);
   return {
-    v: 3,
+    v: 4, kdf: 'argon2id', params: ARGON2_PARAMS,
     salt: bytesToHex(salt),
     wrappedKek: bytesToHex(aeskw(derived).encrypt(kek)),
-    iterations: PIN_ITERATIONS,
+    iterations: 0,
   };
 }
 
 // Returns the vault KEK on correct PIN, null on wrong PIN.
 export function openPinRecord(record: PinRecord, pin: string): Uint8Array | null {
-  // Legacy 4-digit PINs still unlock once; new PINs must be 6-12 digits.
-  if (!record || (record.v !== 2 && record.v !== 3) || !/^\d{4,12}$/.test(pin)) return null;
-  const derived = derive(pin, hexToBytes(record.salt), record.iterations || PIN_ITERATIONS);
+  // Legacy PINs still unlock once (then upgrade to v4); new secrets are v4 policy.
+  if (!record || ![2, 3, 4].includes(record.v) || pin.length < 4 || pin.length > 128) return null;
+  let derived: Uint8Array;
+  if (record.v === 4) {
+    const p = record.params || ARGON2_PARAMS;
+    if (!(p.t >= 1 && p.t <= 10 && p.m >= 8192 && p.m <= 262144 && p.p >= 1 && p.p <= 8)) return null; // hostile-param cap
+    derived = argon2id(enc.encode(pin), hexToBytes(record.salt), p);
+  } else {
+    derived = derive(pin, hexToBytes(record.salt), record.iterations || PIN_ITERATIONS);
+  }
   try { return aeskw(derived).decrypt(hexToBytes(record.wrappedKek)); } catch { return null; }
 }
 
-// Growing lockout: free for first 2 mistakes, then doubling wait, capped 5 min.
+// Growing lockout: free for first 2 mistakes, then doubling wait, capped 15 min (v4).
 export function pinDelayMs(failures: number): number {
   if (failures < 3) return 0;
-  return Math.min(300000, 1000 * Math.pow(2, Math.min(failures - 3, 8)));
+  return Math.min(900000, 1000 * Math.pow(2, Math.min(failures - 3, 10)));
 }
 
 // Transactional import journal states. Original deletion is allowed only

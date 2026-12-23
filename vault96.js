@@ -117,30 +117,34 @@ function createAuditLog(saved=[]){
   };
 }
 
-/* PIN fallback: PBKDF2-SHA256 salted hash only, never plaintext PIN. */
+/* PIN v4 (2026-12-23 quantum rollout): new secret = 8-12 digit PIN OR
+   12+ char passphrase. Web KDF stays PBKDF2-SHA256 600k (no Argon2 lib in
+   browser bundle; mobile v4 uses Argon2id). Legacy 6-digit records still
+   verify once and are flagged for upgrade. Never plaintext. */
 const PIN_ITERATIONS=600000;
-function validPin(pin){return /^\d{6,12}$/.test(String(pin||''))}
+function validPin(pin){const s=String(pin||'');return /^\d{8,12}$/.test(s)||(s.length>=12&&!/^\d+$/.test(s))}
+function pinNeedsUpgrade(record){return !record||record.v!==4}
 async function pinHash(pin,salt,iterations=PIN_ITERATIONS){
   const base=await crypto.subtle.importKey('raw',enc.encode(String(pin)),'PBKDF2',false,['deriveBits']);
   const bits=await crypto.subtle.deriveBits({name:'PBKDF2',salt,iterations,hash:'SHA-256'},base,256);
   return b64(bits);
 }
 async function createPinRecord(pin){
-  if(!validPin(pin))throw new Error('PIN must be 6 to 12 numbers');
+  if(!validPin(pin))throw new Error('Use an 8 to 12 number PIN or a passphrase of 12 or more characters');
   const salt=crypto.getRandomValues(new Uint8Array(16));
-  return {v:2,kdf:'PBKDF2-SHA256-600000',iterations:PIN_ITERATIONS,salt:b64(salt),hash:await pinHash(pin,salt),created:Date.now()};
+  return {v:4,kdf:'PBKDF2-SHA256-600000',iterations:PIN_ITERATIONS,salt:b64(salt),hash:await pinHash(pin,salt),created:Date.now()};
 }
 async function verifyPin(record,pin){
-  if(!record||(record.v!==1&&record.v!==2)||!/^\d{4,12}$/.test(String(pin||'')))return false;
+  if(!record||![1,2,4].includes(record.v)||String(pin||'').length<4||String(pin||'').length>128)return false;
   const candidate=await pinHash(pin,unb64(record.salt),record.iterations||310000);
   let diff=candidate.length^record.hash.length;
   for(let i=0;i<Math.min(candidate.length,record.hash.length);i++)diff|=candidate.charCodeAt(i)^record.hash.charCodeAt(i);
   return diff===0;
 }
-/* Brute-force delay: free for first 2 mistakes, then growing wait, capped 5 minutes. */
+/* Brute-force delay: free for first 2 mistakes, then growing wait, capped 15 minutes (v4). */
 function pinDelayMs(failures){
   if(failures<3)return 0;
-  return Math.min(300000,1000*Math.pow(2,Math.min(failures-3,8)));
+  return Math.min(900000,1000*Math.pow(2,Math.min(failures-3,10)));
 }
 /* Offline-first defaults: cloud backup OFF, auto-lock 5 minutes. */
 const DEFAULT_SETTINGS=Object.freeze({cloudBackup:false,autoLockMinutes:5});
@@ -152,6 +156,6 @@ function normalizeSettings(saved={}){
 function canExport(unlocked,confirmed){return unlocked===true&&confirmed===true}
 function hasStorageSpace(usage,quota,needed){if(!quota||quota<=0)return true;return usage+needed<=quota*0.95}
 function isDuplicate(items,contentHash){return !!contentHash&&items.some(i=>(i.metadata||i).contentHash===contentHash)}
-const api={canExport,hasStorageSpace,isDuplicate,createQueue,tokenState,resolveConflict,generateRecoveryPhrase,createRecoveryPackage,openRecoveryPackage,can,createFamily,createAuditLog,PERMISSIONS,validPin,PIN_ITERATIONS,createPinRecord,verifyPin,pinDelayMs,DEFAULT_SETTINGS,normalizeSettings};
+const api={canExport,hasStorageSpace,isDuplicate,createQueue,tokenState,resolveConflict,generateRecoveryPhrase,createRecoveryPackage,openRecoveryPackage,can,createFamily,createAuditLog,PERMISSIONS,validPin,pinNeedsUpgrade,PIN_ITERATIONS,createPinRecord,verifyPin,pinDelayMs,DEFAULT_SETTINGS,normalizeSettings};
 if(typeof module!=='undefined')module.exports=api;root.PV96Vault=api;
 })(typeof window!=='undefined'?window:globalThis);
