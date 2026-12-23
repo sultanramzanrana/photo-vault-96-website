@@ -5,7 +5,7 @@ const require = createRequire(import.meta.url);
 // Compile-free check: exercise the same noble primitives + web format reader.
 const { gcm, aeskw } = require('@noble/ciphers/aes');
 const { randomBytes } = require('@noble/hashes/utils');
-const PV96 = require('../../public/drive96.js');
+const PV96 = (() => { for (const p of ['../../public/drive96.js', '../../drive96.js']) { try { return require(p); } catch {} } throw new Error('drive96.js not found'); })();
 const app = fs.readFileSync(new URL('../App.tsx', import.meta.url), 'utf8');
 const src = fs.readFileSync(new URL('../src/pv96.ts', import.meta.url), 'utf8');
 assert.match(app, /Protected by 96/);
