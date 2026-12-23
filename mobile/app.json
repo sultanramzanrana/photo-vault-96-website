@@ -46,8 +46,7 @@
           "savePhotosPermission": "Remove originals after they are safely in your vault."
         }
       ],
-      "expo-video",
-      "expo-sharing"
+      "expo-video"
     ],
     "scheme": "photovault96",
     "slug": "photo-vault-96",
