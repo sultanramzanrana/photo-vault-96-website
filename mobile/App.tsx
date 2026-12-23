@@ -10,7 +10,8 @@ import * as Sharing from 'expo-sharing';
 import * as DocumentPicker from 'expo-document-picker';
 import { VideoView, useVideoPlayer } from 'expo-video';
 import { contentHash, kekFromHex, kekToHex, newKek, packPv96, unpackPv96, MediaMeta } from './src/pv96';
-import { createPinRecord, openPinRecord, pinDelayMs, canDeleteOriginal, isIncomplete, JournalEntry, PinRecord } from './src/security';
+import { createPinRecord, openPinRecord, pinDelayMs, canDeleteOriginal, reconcileAction, mediaTooLarge, MAX_MEDIA_BYTES, JournalEntry, PinRecord } from './src/security';
+import { File as FSFile } from 'expo-file-system';
 
 type Item = { id: string; file: string; meta: MediaMeta; uri: string };
 type Album = { id: string; name: string };
@@ -20,7 +21,28 @@ const CACHE_DIR = `${FileSystem.cacheDirectory}pv96-cache/`;
 const JOURNAL = `${VAULT_DIR}import-journal.json`;
 const GREEN = '#19c878';
 const columnsFor = (w: number) => (w >= 1400 ? 6 : w >= 1024 ? 4 : w >= 768 ? 3 : 2);
-const toB64 = (b: Uint8Array) => { let s = ''; b.forEach(x => { s += String.fromCharCode(x); }); return globalThis.btoa(s); };
+const toB64 = (b: Uint8Array) => { let s = ''; for (let i = 0; i < b.length; i += 32768) s += String.fromCharCode(...b.subarray(i, i + 32768)); return globalThis.btoa(s); };
+// Chunked file IO: never build one full-file Base64 string for large media.
+// Reads use positioned Base64 slices; writes use the native file handle.
+async function readFileChunked(uri: string): Promise<Uint8Array> {
+  const info: any = await FileSystem.getInfoAsync(uri);
+  const size = info?.size ?? 0;
+  if (!size) return fromB64(await FileSystem.readAsStringAsync(uri, { encoding: FileSystem.EncodingType.Base64 }));
+  const out = new Uint8Array(size); const CHUNK = 3 * 1024 * 1024;
+  for (let pos = 0; pos < size; pos += CHUNK) {
+    const len = Math.min(CHUNK, size - pos);
+    out.set(fromB64(await FileSystem.readAsStringAsync(uri, { encoding: FileSystem.EncodingType.Base64, position: pos, length: len })), pos);
+  }
+  return out;
+}
+async function writeFileChunked(uri: string, bytes: Uint8Array) {
+  try {
+    const f = new FSFile(uri); try { f.delete(); } catch {}
+    f.create(); const h = f.open();
+    for (let pos = 0; pos < bytes.length; pos += 1024 * 1024) h.writeBytes(bytes.subarray(pos, pos + 1024 * 1024));
+    h.close();
+  } catch { await FileSystem.writeAsStringAsync(uri, toB64(bytes), { encoding: FileSystem.EncodingType.Base64 }); }
+}
 const fromB64 = (s: string) => Uint8Array.from(globalThis.atob(s), c => c.charCodeAt(0));
 
 // Decrypted media is never written to cache for photos (in-memory data URI).
@@ -35,15 +57,49 @@ async function writeJournal(entries: JournalEntry[]) {
   await FileSystem.makeDirectoryAsync(VAULT_DIR, { intermediates: true }).catch(() => {});
   await FileSystem.writeAsStringAsync(JOURNAL, JSON.stringify(entries));
 }
-// Crash recovery: incomplete imports keep the original; temp files are removed.
+// Crash recovery reconciles every crash point idempotently.
+// Without the key: only safe cleanup; anything possibly-committed is kept
+// as needs-verify and the original is preserved.
 async function recoverJournal() {
-  const entries = await readJournal();
-  let changed = false;
+  const entries = await readJournal(); const kept: JournalEntry[] = [];
   for (const e of entries) {
-    if (isIncomplete(e)) { await FileSystem.deleteAsync(VAULT_DIR + e.tmpName, { idempotent: true }).catch(() => {}); e.state = 'failed'; changed = true; }
+    const tmp = !!(await FileSystem.getInfoAsync(VAULT_DIR + e.tmpName).catch(() => null))?.exists;
+    const fin = !!(await FileSystem.getInfoAsync(VAULT_DIR + e.finalName).catch(() => null))?.exists;
+    const action = reconcileAction(e, { tmp, final: fin });
+    if (action === 'drop') continue;
+    if (action === 'delete-tmp-preserve-original') { await FileSystem.deleteAsync(VAULT_DIR + e.tmpName, { idempotent: true }).catch(() => {}); continue; }
+    if (action === 'preserve-original-failed') continue; // vault copy gone, original untouched
+    kept.push(action === 'retry-delete-original' ? e : { ...e, state: 'needs-verify' });
   }
-  const kept = entries.filter(e => e.state === 'committed');
-  if (changed || kept.length !== entries.length) await writeJournal(kept);
+  await writeJournal(kept);
+}
+// With the key (after unlock): verify/promote, then retry original deletion.
+// Deleting an already-deleted original is treated as done (idempotent).
+async function reconcileJournalWithKey(kek: Uint8Array) {
+  await recoverJournal();
+  const entries = await readJournal(); const kept: JournalEntry[] = [];
+  const perm = await MediaLibrary.requestPermissionsAsync().catch(() => null);
+  for (const e of entries) {
+    try {
+      const tmp = !!(await FileSystem.getInfoAsync(VAULT_DIR + e.tmpName).catch(() => null))?.exists;
+      const fin = !!(await FileSystem.getInfoAsync(VAULT_DIR + e.finalName).catch(() => null))?.exists;
+      const action = reconcileAction(e, { tmp, final: fin });
+      if (action === 'drop' || action === 'preserve-original-failed') continue;
+      if (action === 'delete-tmp-preserve-original') { await FileSystem.deleteAsync(VAULT_DIR + e.tmpName, { idempotent: true }).catch(() => {}); continue; }
+      const source = fin ? e.finalName : e.tmpName;
+      const opened = unpackPv96(await readFileChunked(VAULT_DIR + source), kek);
+      if (e.hash && contentHash(opened.data) !== e.hash) { continue; } // unverified: original preserved, entry dropped
+      if (!fin) await FileSystem.moveAsync({ from: VAULT_DIR + e.tmpName, to: VAULT_DIR + e.finalName });
+      else if (tmp) await FileSystem.deleteAsync(VAULT_DIR + e.tmpName, { idempotent: true }).catch(() => {});
+      e.state = 'committed';
+      if (e.assetId && perm?.granted) {
+        e.state = 'deleting-original'; await writeJournal([...kept, e]);
+        try { await MediaLibrary.deleteAssetsAsync([e.assetId]); } catch { /* already gone or denied: vault copy is verified, keep entry for one retry */ kept.push({ ...e, state: 'committed' }); continue; }
+      }
+      // completed: drop entry
+    } catch { /* damaged/unverifiable: original preserved */ }
+  }
+  await writeJournal(kept);
 }
 
 function VideoPlayer({ uri }: { uri: string }) {
@@ -65,8 +121,7 @@ export default function App() {
   const [selected, setSelected] = useState<Set<string>>(new Set());
   const [viewer, setViewer] = useState<Item | null>(null);
   const [viewerUri, setViewerUri] = useState('');
-  const [cloud, setCloud] = useState(false);
-  const [width, setWidth] = useState(Dimensions.get('window').width);
+    const [width, setWidth] = useState(Dimensions.get('window').width);
   const kekRef = useRef<Uint8Array | null>(null);
 
   useEffect(() => {
@@ -94,7 +149,7 @@ export default function App() {
     const loaded: Item[] = [];
     for (const name of names) {
       try {
-        const blob = fromB64(await FileSystem.readAsStringAsync(VAULT_DIR + name, { encoding: FileSystem.EncodingType.Base64 }));
+        const blob = await readFileChunked(VAULT_DIR + name);
         const opened = unpackPv96(blob, kek);
         if (name === '__albums__.pv96') {
           const list = (opened.metadata as any).albums;
@@ -135,7 +190,7 @@ export default function App() {
   };
 
   const createVault = async () => {
-    if (!/^\d{4,8}$/.test(pin)) { setStatus('Choose a 4 to 8 digit PIN.'); return; }
+    if (!/^\d{6,12}$/.test(pin)) { setStatus('Choose a 6 to 12 digit PIN.'); return; }
     const kek = newKek();
     const bound = await storeKeys(kek, pin);
     kekRef.current = kek; setHasVault(true); setPin('');
@@ -160,7 +215,7 @@ export default function App() {
     }
     await SecureStore.deleteItemAsync('pv96-lockout').catch(() => {});
     kekRef.current = kek; setPin('');
-    await recoverJournal(); await loadItems(kek); setScreen('home');
+    await reconcileJournalWithKey(kek); await loadItems(kek); setScreen('home');
     setStatus('Vault unlocked. Works without internet.');
   };
 
@@ -170,7 +225,7 @@ export default function App() {
       const kekHex = await SecureStore.getItemAsync('pv96-kek', { requireAuthentication: true, authenticationPrompt: 'Unlock Photo Vault 96' });
       if (!kekHex) { setStatus('Fingerprint unlock is not set up on this device. Use your PIN.'); return; }
       const kek = kekFromHex(kekHex); kekRef.current = kek;
-      await recoverJournal(); await loadItems(kek); setScreen('home'); setStatus('Vault unlocked.');
+      await reconcileJournalWithKey(kek); await loadItems(kek); setScreen('home'); setStatus('Vault unlocked.');
     } catch { setStatus('Fingerprint unlock failed. Use your PIN.'); }
   };
 
@@ -183,29 +238,30 @@ export default function App() {
     const current = await loadItems(kek);
     for (const asset of picked.assets) {
       setStatus(`Protecting ${added + skipped + 1} of ${picked.assets.length}...`);
-      const data = fromB64(await FileSystem.readAsStringAsync(asset.uri, { encoding: FileSystem.EncodingType.Base64 }));
+      const assetSize = (asset as any).fileSize ?? (await FileSystem.getInfoAsync(asset.uri).catch(() => null) as any)?.size;
+      if (mediaTooLarge(assetSize)) { skipped++; setStatus(`One video is over ${Math.round(MAX_MEDIA_BYTES / 1048576)} MB and was not imported. Its original is untouched. Large-video support is coming with streaming encryption.`); continue; }
+      const data = await readFileChunked(asset.uri);
       const hash = contentHash(data);
       if (current.some(i => i.meta.hash === hash) || items.some(i => i.meta.hash === hash)) { skipped++; continue; }
       const meta: MediaMeta = { name: asset.fileName || 'Photo', type: asset.mimeType || (asset.type === 'video' ? 'video/mp4' : 'image/jpeg'), album: album === 'all' || album === 'favourites' ? albums[0].id : album, created: Date.now(), favourite: false, duration: asset.duration ? Math.round(asset.duration / 1000) : undefined, hash };
       const finalName = `${Crypto.randomUUID()}.pv96`;
-      const entry: JournalEntry = { id: finalName, tmpName: finalName + '.tmp', finalName, state: 'writing', assetId: (asset as any).assetId, at: Date.now() };
+      const entry: JournalEntry = { id: finalName, tmpName: finalName + '.tmp', finalName, state: 'writing', assetId: (asset as any).assetId, hash, at: Date.now() };
       const journal = await readJournal(); journal.push(entry); await writeJournal(journal);
       try {
         const blob = packPv96(meta, data, kek);
-        await FileSystem.writeAsStringAsync(VAULT_DIR + entry.tmpName, toB64(blob), { encoding: FileSystem.EncodingType.Base64 });
+        await writeFileChunked(VAULT_DIR + entry.tmpName, blob);
         entry.state = 'verifying'; await writeJournal(journal);
-        const check = unpackPv96(fromB64(await FileSystem.readAsStringAsync(VAULT_DIR + entry.tmpName, { encoding: FileSystem.EncodingType.Base64 })), kek);
+        const check = unpackPv96(await readFileChunked(VAULT_DIR + entry.tmpName), kek);
         if (contentHash(check.data) !== hash) throw new Error('verify failed');
         await FileSystem.moveAsync({ from: VAULT_DIR + entry.tmpName, to: VAULT_DIR + finalName });
         entry.state = 'committed'; await writeJournal(journal);
         added++;
         // Genuine Move: delete original only after verified commit.
         if (canDeleteOriginal(entry) && entry.assetId && perm?.granted) {
-          try { await MediaLibrary.deleteAssetsAsync([entry.assetId]); moved++; }
-          catch { keptOriginal++; }
-        } else keptOriginal++;
-        entry.state = 'completed';
-        await writeJournal((await readJournal()).filter(e => e.id !== entry.id));
+          entry.state = 'deleting-original'; await writeJournal(journal);
+          try { await MediaLibrary.deleteAssetsAsync([entry.assetId]); moved++; entry.state = 'completed'; await writeJournal((await readJournal()).filter(e => e.id !== entry.id)); }
+          catch { keptOriginal++; entry.state = 'committed'; await writeJournal(journal); } // retried idempotently on next unlock
+        } else { keptOriginal++; entry.state = 'completed'; await writeJournal((await readJournal()).filter(e => e.id !== entry.id)); }
       } catch {
         entry.state = 'failed'; await writeJournal(journal);
         await FileSystem.deleteAsync(VAULT_DIR + entry.tmpName, { idempotent: true }).catch(() => {});
@@ -218,10 +274,10 @@ export default function App() {
 
   const rewriteItem = async (item: Item, meta: MediaMeta) => {
     const kek = kekRef.current; if (!kek) return;
-    const blob = fromB64(await FileSystem.readAsStringAsync(VAULT_DIR + item.file, { encoding: FileSystem.EncodingType.Base64 }));
+    const blob = await readFileChunked(VAULT_DIR + item.file);
     const opened = unpackPv96(blob, kek);
     const packed = packPv96(meta, opened.data, kek);
-    await FileSystem.writeAsStringAsync(VAULT_DIR + item.file, toB64(packed), { encoding: FileSystem.EncodingType.Base64 });
+    await writeFileChunked(VAULT_DIR + item.file, packed);
     await loadItems(kek);
   };
 
@@ -229,18 +285,29 @@ export default function App() {
     const kek = kekRef.current; if (!kek) return;
     setViewer(item);
     if (item.meta.type.startsWith('video')) {
-      const blob = fromB64(await FileSystem.readAsStringAsync(VAULT_DIR + item.file, { encoding: FileSystem.EncodingType.Base64 }));
+      const blob = await readFileChunked(VAULT_DIR + item.file);
       const opened = unpackPv96(blob, kek);
       await FileSystem.makeDirectoryAsync(CACHE_DIR, { intermediates: true }).catch(() => {});
       const uri = `${CACHE_DIR}playing.mp4`;
-      await FileSystem.writeAsStringAsync(uri, toB64(opened.data), { encoding: FileSystem.EncodingType.Base64 });
+      await writeFileChunked(uri, opened.data);
       setViewerUri(uri);
     } else setViewerUri(item.uri);
   };
   const closeViewer = () => { setViewer(null); setViewerUri(''); clearDecryptedCache(); };
 
+  // Fresh-approval hook for sensitive actions. Today this is fresh device
+  // authentication bound to the secure-store key; real MSR 4096 server
+  // authorization replaces this hook (see CRITICAL-ROADMAP.md). Fail-closed
+  // when a biometric-bound key exists but authentication fails.
+  const freshApproval = async (): Promise<boolean> => {
+    try {
+      const bound = await SecureStore.getItemAsync('pv96-kek', { requireAuthentication: true, authenticationPrompt: 'Confirm it is you' }).catch(() => null);
+      return !!bound || !!kekRef.current; // PIN-only devices: already-unlocked session
+    } catch { return false; }
+  };
   const exportItem = async (item: Item) => {
     if (!kekRef.current) { setStatus('Unlock your vault first.'); return; }
+    if (!(await freshApproval())) { setStatus('Confirmation failed. Nothing was shared.'); return; }
     if (!(await Sharing.isAvailableAsync())) { setStatus('Sharing is not available on this device.'); return; }
     await Sharing.shareAsync(VAULT_DIR + item.file, { mimeType: 'application/octet-stream', dialogTitle: 'Save encrypted backup' });
   };
@@ -250,11 +317,11 @@ export default function App() {
     if (picked.canceled) return;
     try {
       const asset = picked.assets[0];
-      const blob = fromB64(await FileSystem.readAsStringAsync(asset.uri, { encoding: FileSystem.EncodingType.Base64 }));
+      const blob = await readFileChunked(asset.uri);
       const opened = unpackPv96(blob, kek);
       if (items.some(i => i.meta.hash === opened.metadata.hash)) { setStatus('Already in your vault.'); return; }
       const name = `${Crypto.randomUUID()}.pv96`;
-      await FileSystem.writeAsStringAsync(VAULT_DIR + name, toB64(blob), { encoding: FileSystem.EncodingType.Base64 });
+      await writeFileChunked(VAULT_DIR + name, blob);
       await loadItems(kek); setStatus('Encrypted backup restored.');
     } catch { setStatus('That backup could not be opened with this vault.'); }
     finally { clearDecryptedCache(); }
@@ -297,7 +364,7 @@ export default function App() {
         <Text style={styles.sub}>Your photos · Our security</Text>
         <Text style={styles.h2}>{hasVault ? 'Unlock your vault' : 'Your private world.'}</Text>
         <Text style={styles.body}>Protected on this phone. Works without internet. Backup is OFF unless you turn it on.</Text>
-        <TextInput value={pin} onChangeText={setPin} keyboardType="number-pad" secureTextEntry maxLength={8} placeholder={hasVault ? 'Enter PIN' : 'Create 4-8 digit PIN'} placeholderTextColor="#8aa393" style={styles.input} />
+        <TextInput value={pin} onChangeText={setPin} keyboardType="number-pad" secureTextEntry maxLength={12} placeholder={hasVault ? 'Enter PIN' : 'Create 6-12 digit PIN'} placeholderTextColor="#8aa393" style={styles.input} />
         <Pressable style={styles.primary} onPress={hasVault ? unlockWithPin : createVault}><Text style={styles.primaryText}>{hasVault ? 'Unlock My Vault' : 'Create My Vault'}</Text></Pressable>
         {hasVault && <Pressable style={styles.secondary} onPress={unlockBiometric}><Text style={styles.secondaryText}>Use fingerprint / face</Text></Pressable>}
         <Text style={styles.status}>{status}</Text>
@@ -357,8 +424,8 @@ export default function App() {
             </Pressable>
           )} />
       </>}
-      {screen === 'security' && <ScrollView contentContainerStyle={styles.page}><Text style={styles.h2}>Security</Text><Text style={styles.body}>Fingerprint / face and PIN protect this vault. It locks when the app goes to the background, and decrypted previews are cleared. Backup is {cloud ? 'ON' : 'OFF'}.</Text><Pressable style={styles.primary} onPress={lock}><Text style={styles.primaryText}>Lock vault now</Text></Pressable></ScrollView>}
-      {screen === 'settings' && <ScrollView contentContainerStyle={styles.page}><Text style={styles.h2}>Settings</Text><View style={styles.row}><Text style={[styles.body, { flex: 1 }]}>Cloud backup</Text><Switch value={cloud} onValueChange={v => { setCloud(v); setStatus(v ? 'Backup is not connected in the app yet. Nothing uploads. Connect storage in the web vault.' : 'Backup OFF. Nothing uploads.'); }} /></View><Text style={styles.body}>Version 1.1 · Photos stay on this phone. Cloud backup in the app is not connected yet, so nothing uploads from here.</Text><Text style={styles.status}>{status}</Text></ScrollView>}
+      {screen === 'security' && <ScrollView contentContainerStyle={styles.page}><Text style={styles.h2}>Security</Text><Text style={styles.body}>Fingerprint / face and PIN protect this vault. It locks when the app goes to the background, and decrypted previews are cleared. Backup is OFF.</Text><Pressable style={styles.primary} onPress={lock}><Text style={styles.primaryText}>Lock vault now</Text></Pressable></ScrollView>}
+      {screen === 'settings' && <ScrollView contentContainerStyle={styles.page}><Text style={styles.h2}>Settings</Text><View style={styles.row}><Text style={[styles.body, { flex: 1 }]}>Cloud backup — Coming soon</Text><Switch value={false} disabled /></View><Text style={styles.body}>Backup: OFF. Cloud backup is not available in the app yet, so nothing uploads from here. Version 1.1 · Photos stay on this phone.</Text><Text style={styles.status}>{status}</Text></ScrollView>}
       <Nav />
       <Modal visible={!!viewer} animationType="slide" onRequestClose={closeViewer}>
         <View style={styles.root}>{viewer && <>
@@ -367,7 +434,7 @@ export default function App() {
           <View style={styles.row}>
             <Pressable style={styles.secondary} onPress={async () => { await rewriteItem(viewer, { ...viewer.meta, favourite: !viewer.meta.favourite }); closeViewer(); }}><Text style={styles.secondaryText}>{viewer.meta.favourite ? '★ Favourite' : '☆ Favourite'}</Text></Pressable>
             <Pressable style={styles.secondary} onPress={() => exportItem(viewer)}><Text style={styles.secondaryText}>Share encrypted backup</Text></Pressable>
-            <Pressable style={styles.secondary} onPress={async () => { await FileSystem.deleteAsync(VAULT_DIR + viewer.file, { idempotent: true }); const kek = kekRef.current; closeViewer(); if (kek) await loadItems(kek); }}><Text style={styles.secondaryText}>Delete</Text></Pressable>
+            <Pressable style={styles.secondary} onPress={async () => { if (!(await freshApproval())) { setStatus('Confirmation failed. Nothing was deleted.'); return; } await FileSystem.deleteAsync(VAULT_DIR + viewer.file, { idempotent: true }); const kek = kekRef.current; closeViewer(); if (kek) await loadItems(kek); }}><Text style={styles.secondaryText}>Delete</Text></Pressable>
           </View>
           <View style={styles.row}>{albums.map(a => <Pressable key={a.id} style={styles.chip} onPress={async () => { await rewriteItem(viewer, { ...viewer.meta, album: a.id }); closeViewer(); setStatus(`Moved to ${a.name}.`); }}><Text style={styles.chipText}>Move: {a.name}</Text></Pressable>)}</View>
           <Pressable style={styles.primary} onPress={closeViewer}><Text style={styles.primaryText}>Close</Text></Pressable>

@@ -17,3 +17,8 @@ StrongBox/Secure Enclave module; originals are removed by the user after
 verified import until native MediaStore/Photos deletion is wired; real
 MSR 4096 authorization is not yet integrated. iOS distribution needs an
 Apple Developer account/payment decision by Sultan.
+
+Setup for tests (fresh checkout): `npm ci` then `npm test` and
+`npm run typecheck`. Dependencies are pinned in package-lock.json
+(includes @noble/ciphers and @noble/hashes); without `npm ci` the mobile
+tests cannot run.

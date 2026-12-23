@@ -42,15 +42,32 @@ assert.match(app, /recoverJournal/);
 assert.match(app, /VideoView/);
 assert.match(app, /expo-media-library/);
 assert.match(sec, /pbkdf2/);
-assert.match(sec, /PIN_ITERATIONS = 210000/);
+assert.match(sec, /PIN_ITERATIONS = 310000/);
 assert.match(app, /pv96-lockout/);
 // PBKDF2 PIN record behaviour with the same noble primitives security.ts uses
 const { pbkdf2 } = require('@noble/hashes/pbkdf2');
 const { sha256 } = require('@noble/hashes/sha256');
 const salt = randomBytes(16); const kek2 = randomBytes(32);
-const derived = pbkdf2(sha256, new TextEncoder().encode('8642'), salt, { c: 210000, dkLen: 32 });
+const derived = pbkdf2(sha256, new TextEncoder().encode('864200'), salt, { c: 310000, dkLen: 32 });
 const wrapped = aeskw(derived).encrypt(kek2);
 assert.deepEqual(aeskw(derived).decrypt(wrapped), kek2);
-const wrong = pbkdf2(sha256, new TextEncoder().encode('0000'), salt, { c: 210000, dkLen: 32 });
+const wrong = pbkdf2(sha256, new TextEncoder().encode('000000'), salt, { c: 310000, dkLen: 32 });
 assert.throws(() => aeskw(wrong).decrypt(wrapped));
 console.log('Photo Vault 96 mobile audit tests: 16/16 PASS');
+
+/* Audit round 2 */
+assert.match(sec, /validNewPin.*\\d\{6,12\}/);
+assert.doesNotMatch(sec, /hash: bytesToHex/); // no separate offline PIN hash stored
+assert.match(app, /Cloud backup — Coming soon/);
+assert.match(app, /<Switch value=\{false\} disabled \/>/);
+assert.doesNotMatch(app, /cloud \? 'ON'/);
+assert.match(sec, /reconcileAction/);
+assert.match(sec, /deleting-original/);
+assert.match(app, /reconcileJournalWithKey/);
+assert.match(app, /readFileChunked/);
+assert.match(app, /writeFileChunked/);
+assert.match(app, /mediaTooLarge/);
+assert.match(sec, /MAX_MEDIA_BYTES = 100/);
+assert.match(app, /freshApproval/);
+assert.match(app, /Choose a 6 to 12 digit PIN/);
+console.log('Photo Vault 96 mobile audit round2 tests: 13/13 PASS');

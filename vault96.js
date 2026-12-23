@@ -48,20 +48,20 @@ function generateRecoveryPhrase(words=12){
   for(const n of buf)picks.push(WORDS[n%WORDS.length]);
   return picks.join(' ');
 }
-async function phraseKey(phrase,salt){
+async function phraseKey(phrase,salt,iterations=600000){
   const base=await crypto.subtle.importKey('raw',enc.encode(phrase.trim().toLowerCase().replace(/\s+/g,' ')),'PBKDF2',false,['deriveKey']);
-  return crypto.subtle.deriveKey({name:'PBKDF2',salt,iterations:310000,hash:'SHA-256'},base,{name:'AES-KW',length:256},false,['wrapKey','unwrapKey']);
+  return crypto.subtle.deriveKey({name:'PBKDF2',salt,iterations,hash:'SHA-256'},base,{name:'AES-KW',length:256},false,['wrapKey','unwrapKey']);
 }
 async function createRecoveryPackage(extractableVaultKey,phrase){
   if(!phrase||phrase.trim().split(/\s+/).length<8)throw new Error('Recovery phrase must have at least 8 words');
   const salt=crypto.getRandomValues(new Uint8Array(16));
   const key=await phraseKey(phrase,salt);
   const wrapped=await crypto.subtle.wrapKey('raw',extractableVaultKey,key,{name:'AES-KW'});
-  return {v:1,kdf:'PBKDF2-SHA256-310000',salt:b64(salt),wrappedVaultKey:b64(wrapped)};
+  return {v:1,kdf:'PBKDF2-SHA256-600000',iterations:600000,salt:b64(salt),wrappedVaultKey:b64(wrapped)};
 }
 async function openRecoveryPackage(pkg,phrase){
   if(!pkg||pkg.v!==1)throw new Error('Unsupported recovery package');
-  const key=await phraseKey(phrase,unb64(pkg.salt));
+  const key=await phraseKey(phrase,unb64(pkg.salt),pkg.iterations||310000);
   return crypto.subtle.unwrapKey('raw',unb64(pkg.wrappedVaultKey),key,{name:'AES-KW'},{name:'AES-KW',length:256},false,['wrapKey','unwrapKey']);
 }
 
@@ -118,20 +118,21 @@ function createAuditLog(saved=[]){
 }
 
 /* PIN fallback: PBKDF2-SHA256 salted hash only, never plaintext PIN. */
-function validPin(pin){return /^\d{4,8}$/.test(String(pin||''))}
-async function pinHash(pin,salt){
+const PIN_ITERATIONS=600000;
+function validPin(pin){return /^\d{6,12}$/.test(String(pin||''))}
+async function pinHash(pin,salt,iterations=PIN_ITERATIONS){
   const base=await crypto.subtle.importKey('raw',enc.encode(String(pin)),'PBKDF2',false,['deriveBits']);
-  const bits=await crypto.subtle.deriveBits({name:'PBKDF2',salt,iterations:310000,hash:'SHA-256'},base,256);
+  const bits=await crypto.subtle.deriveBits({name:'PBKDF2',salt,iterations,hash:'SHA-256'},base,256);
   return b64(bits);
 }
 async function createPinRecord(pin){
-  if(!validPin(pin))throw new Error('PIN must be 4 to 8 numbers');
+  if(!validPin(pin))throw new Error('PIN must be 6 to 12 numbers');
   const salt=crypto.getRandomValues(new Uint8Array(16));
-  return {v:1,kdf:'PBKDF2-SHA256-310000',salt:b64(salt),hash:await pinHash(pin,salt),created:Date.now()};
+  return {v:2,kdf:'PBKDF2-SHA256-600000',iterations:PIN_ITERATIONS,salt:b64(salt),hash:await pinHash(pin,salt),created:Date.now()};
 }
 async function verifyPin(record,pin){
-  if(!record||record.v!==1||!validPin(pin))return false;
-  const candidate=await pinHash(pin,unb64(record.salt));
+  if(!record||(record.v!==1&&record.v!==2)||!/^\d{4,12}$/.test(String(pin||'')))return false;
+  const candidate=await pinHash(pin,unb64(record.salt),record.iterations||310000);
   let diff=candidate.length^record.hash.length;
   for(let i=0;i<Math.min(candidate.length,record.hash.length);i++)diff|=candidate.charCodeAt(i)^record.hash.charCodeAt(i);
   return diff===0;
@@ -151,6 +152,6 @@ function normalizeSettings(saved={}){
 function canExport(unlocked,confirmed){return unlocked===true&&confirmed===true}
 function hasStorageSpace(usage,quota,needed){if(!quota||quota<=0)return true;return usage+needed<=quota*0.95}
 function isDuplicate(items,contentHash){return !!contentHash&&items.some(i=>(i.metadata||i).contentHash===contentHash)}
-const api={canExport,hasStorageSpace,isDuplicate,createQueue,tokenState,resolveConflict,generateRecoveryPhrase,createRecoveryPackage,openRecoveryPackage,can,createFamily,createAuditLog,PERMISSIONS,validPin,createPinRecord,verifyPin,pinDelayMs,DEFAULT_SETTINGS,normalizeSettings};
+const api={canExport,hasStorageSpace,isDuplicate,createQueue,tokenState,resolveConflict,generateRecoveryPhrase,createRecoveryPackage,openRecoveryPackage,can,createFamily,createAuditLog,PERMISSIONS,validPin,PIN_ITERATIONS,createPinRecord,verifyPin,pinDelayMs,DEFAULT_SETTINGS,normalizeSettings};
 if(typeof module!=='undefined')module.exports=api;root.PV96Vault=api;
 })(typeof window!=='undefined'?window:globalThis);

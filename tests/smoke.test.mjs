@@ -2,9 +2,9 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import {createRequire} from 'node:module';
 const require=createRequire(import.meta.url);
-const PV96=require('../public/drive96.js');
-const html=fs.readFileSync(new URL('../public/index.html',import.meta.url),'utf8');
-const js=fs.readFileSync(new URL('../public/app.js',import.meta.url),'utf8');
+const PV96=require('../drive96.js');
+const html=fs.readFileSync(new URL('../index.html',import.meta.url),'utf8');
+const js=fs.readFileSync(new URL('../app.js',import.meta.url),'utf8');
 assert.match(html,/Unlock vault/);
 assert.match(html,/Connect storage/);
 assert.match(html,/private photos and videos/);
@@ -23,7 +23,7 @@ assert.doesNotMatch(blobText,/SECRET-FAMILY|family-secret/);
 const opened=await PV96.unpack(packed.blob,vaultKey);
 assert.equal(opened.metadata.name,'family-secret.jpg');
 assert.equal(new TextDecoder().decode(opened.data),'SECRET-FAMILY-PHOTO-BYTES');
-const {createDriveSync}=require('../public/drive-sync.js');
+const {createDriveSync}=require('../drive-sync.js');
 const calls=[];
 const mockFetch=async(url,opts={})=>{calls.push({url,opts});
  if(opts.method==='POST')return{ok:true,json:async()=>({id:'drive-file-1',name:packed.driveName})};
@@ -104,7 +104,7 @@ await assert.rejects(()=>PV96.unpack(packedV2.blob.slice(0,packedV2.blob.byteLen
  assert.equal(openedV1.version,1);
  assert.equal(new TextDecoder().decode(openedV1.data),'OLD-V1-BYTES');
 }
-const V=require('../public/vault96.js');
+const V=require('../vault96.js');
 const q=V.createQueue();
 assert.equal(q.enqueue({id:'a',driveName:'a.pv96'}),true);
 assert.equal(q.enqueue({id:'a',driveName:'a.pv96'}),false);
@@ -166,9 +166,9 @@ assert.match(js,/flushQueue/);
 assert.match(js,/TOKEN_EXPIRED/);
 assert.match(js,/uploadBlobResumable/);
 /* Modern Bootstrap 5 + 12-column grid formula */
-const privacy=fs.readFileSync(new URL('../public/privacy.html',import.meta.url),'utf8');
-const terms=fs.readFileSync(new URL('../public/terms.html',import.meta.url),'utf8');
-const css=fs.readFileSync(new URL('../public/styles.css',import.meta.url),'utf8');
+const privacy=fs.readFileSync(new URL('../privacy.html',import.meta.url),'utf8');
+const terms=fs.readFileSync(new URL('../terms.html',import.meta.url),'utf8');
+const css=fs.readFileSync(new URL('../styles.css',import.meta.url),'utf8');
 for(const page of [html,privacy,terms]){
  assert.match(page,/bootstrap@5\.3\.3\/dist\/css\/bootstrap\.min\.css/);
  assert.match(page,/bootstrap@5\.3\.3\/dist\/js\/bootstrap\.bundle\.min\.js/);
@@ -229,13 +229,15 @@ assert.match(html,/Search photos and videos/);
 assert.doesNotMatch(html+js,/unsplash|248|sample items/i);
 assert.match(css,/--pv-bg:#080d0b/);
 /* Offline-first: PIN, cloud OFF default, auto-lock, verified import, nav, docs */
-assert.equal(V.validPin('1234'),true);
+assert.equal(V.validPin('123456'),true);
+assert.equal(V.validPin('1234'),false);
 assert.equal(V.validPin('123'),false);
 assert.equal(V.validPin('12a4'),false);
-const pinRecord=await V.createPinRecord('8642');
-assert.doesNotMatch(JSON.stringify(pinRecord),/8642/);
-assert.equal(await V.verifyPin(pinRecord,'8642'),true);
-assert.equal(await V.verifyPin(pinRecord,'0000'),false);
+const pinRecord=await V.createPinRecord('864200');
+assert.doesNotMatch(JSON.stringify(pinRecord),/864200/);
+assert.equal(await V.verifyPin(pinRecord,'864200'),true);
+assert.equal(await V.verifyPin(pinRecord,'000000'),false);
+assert.equal(V.PIN_ITERATIONS,600000);
 assert.equal(V.pinDelayMs(2),0);
 assert.ok(V.pinDelayMs(3)>=1000);
 assert.ok(V.pinDelayMs(20)<=300000);
@@ -288,7 +290,7 @@ await assert.rejects(()=>PV96.unpack(rewrapped,vaultKey));
 const gap=fs.readFileSync(new URL('../GAP-REPORT.md',import.meta.url),'utf8');
 assert.match(gap,/PV96-024/);assert.match(gap,/Native Android\/iOS security engine/);
 
-const logoSvg=fs.readFileSync(new URL('../public/logo-96.svg',import.meta.url),'utf8');
+const logoSvg=fs.readFileSync(new URL('../logo-96.svg',import.meta.url),'utf8');
 assert.match(logoSvg,/data:image\/png;base64,/);
 assert.match(html,/logo-96\.svg\?v=96-3/);
 assert.match(html,/favicon\.svg\?v=96-3/);
@@ -297,7 +299,7 @@ assert.equal(mobileConfig.expo.icon,'./assets/icon.png');
 assert.equal(mobileConfig.expo.splash.image,'./assets/splash.png');
 assert.equal(mobileConfig.expo.android.adaptiveIcon.foregroundImage,'./assets/adaptive-icon.png');
 assert.ok(fs.statSync(new URL('../mobile/assets/icon.png',import.meta.url)).size>10000);
-console.log('Photo Vault 96 tests: 236/236 PASS');
+console.log('Photo Vault 96 tests: 238/238 PASS');
 
 /* Audit fixes: recovery wraps ACTUAL vault KEK and restores a real item */
 {
