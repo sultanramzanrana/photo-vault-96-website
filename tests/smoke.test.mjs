@@ -2,9 +2,13 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import {createRequire} from 'node:module';
 const require=createRequire(import.meta.url);
-const PV96=require('../public/drive96.js');
-const html=fs.readFileSync(new URL('../public/index.html',import.meta.url),'utf8');
-const js=fs.readFileSync(new URL('../public/app.js',import.meta.url),'utf8');
+// Works in workspace layout (../public) and repo layout (../).
+const P=(rel)=>{const a=new URL(rel,import.meta.url);if(fs.existsSync(a))return a;
+ return new URL(rel.replace('../public/','../'),import.meta.url)};
+const R=(rel)=>require(fs.existsSync(new URL(rel,import.meta.url))?rel:rel.replace('../public/','../'));
+const PV96=R('../public/drive96.js');
+const html=fs.readFileSync(P('../public/index.html',import.meta.url),'utf8');
+const js=fs.readFileSync(P('../public/app.js',import.meta.url),'utf8');
 assert.match(html,/Unlock vault/);
 assert.match(html,/Connect storage/);
 assert.match(html,/private photos and videos/);
@@ -23,7 +27,7 @@ assert.doesNotMatch(blobText,/SECRET-FAMILY|family-secret/);
 const opened=await PV96.unpack(packed.blob,vaultKey);
 assert.equal(opened.metadata.name,'family-secret.jpg');
 assert.equal(new TextDecoder().decode(opened.data),'SECRET-FAMILY-PHOTO-BYTES');
-const {createDriveSync}=require('../public/drive-sync.js');
+const {createDriveSync}=R('../public/drive-sync.js');
 const calls=[];
 const mockFetch=async(url,opts={})=>{calls.push({url,opts});
  if(opts.method==='POST')return{ok:true,json:async()=>({id:'drive-file-1',name:packed.driveName})};
@@ -104,7 +108,7 @@ await assert.rejects(()=>PV96.unpack(packedV2.blob.slice(0,packedV2.blob.byteLen
  assert.equal(openedV1.version,1);
  assert.equal(new TextDecoder().decode(openedV1.data),'OLD-V1-BYTES');
 }
-const V=require('../public/vault96.js');
+const V=R('../public/vault96.js');
 const q=V.createQueue();
 assert.equal(q.enqueue({id:'a',driveName:'a.pv96'}),true);
 assert.equal(q.enqueue({id:'a',driveName:'a.pv96'}),false);
@@ -166,9 +170,9 @@ assert.match(js,/flushQueue/);
 assert.match(js,/TOKEN_EXPIRED/);
 assert.match(js,/uploadBlobResumable/);
 /* Modern Bootstrap 5 + 12-column grid formula */
-const privacy=fs.readFileSync(new URL('../public/privacy.html',import.meta.url),'utf8');
-const terms=fs.readFileSync(new URL('../public/terms.html',import.meta.url),'utf8');
-const css=fs.readFileSync(new URL('../public/styles.css',import.meta.url),'utf8');
+const privacy=fs.readFileSync(P('../public/privacy.html',import.meta.url),'utf8');
+const terms=fs.readFileSync(P('../public/terms.html',import.meta.url),'utf8');
+const css=fs.readFileSync(P('../public/styles.css',import.meta.url),'utf8');
 for(const page of [html,privacy,terms]){
  assert.match(page,/bootstrap@5\.3\.3\/dist\/css\/bootstrap\.min\.css/);
  assert.match(page,/bootstrap@5\.3\.3\/dist\/js\/bootstrap\.bundle\.min\.js/);
@@ -290,18 +294,18 @@ const rotatedKey=await crypto.subtle.generateKey({name:'AES-KW',length:256},fals
 const rewrapped=await PV96.rewrap(packed.blob,vaultKey,rotatedKey);
 assert.equal((await PV96.unpack(rewrapped,rotatedKey)).metadata.name,'family-secret.jpg');
 await assert.rejects(()=>PV96.unpack(rewrapped,vaultKey));
-const gap=fs.readFileSync(new URL('../GAP-REPORT.md',import.meta.url),'utf8');
+const gap=fs.readFileSync(P('../GAP-REPORT.md',import.meta.url),'utf8');
 assert.match(gap,/PV96-024/);assert.match(gap,/Native Android\/iOS security engine/);
 
-const logoSvg=fs.readFileSync(new URL('../public/logo-96.svg',import.meta.url),'utf8');
+const logoSvg=fs.readFileSync(P('../public/logo-96.svg',import.meta.url),'utf8');
 assert.match(logoSvg,/data:image\/png;base64,/);
 assert.match(html,/logo-96\.svg\?v=96-3/);
 assert.match(html,/favicon\.svg\?v=96-3/);
-const mobileConfig=JSON.parse(fs.readFileSync(new URL('../mobile/app.json',import.meta.url),'utf8'));
+const mobileConfig=JSON.parse(fs.readFileSync(P('../mobile/app.json',import.meta.url),'utf8'));
 assert.equal(mobileConfig.expo.icon,'./assets/icon.png');
 assert.equal(mobileConfig.expo.splash.image,'./assets/splash.png');
 assert.equal(mobileConfig.expo.android.adaptiveIcon.foregroundImage,'./assets/adaptive-icon.png');
-assert.ok(fs.statSync(new URL('../mobile/assets/icon.png',import.meta.url)).size>10000);
+assert.ok(fs.statSync(P('../mobile/assets/icon.png',import.meta.url)).size>10000);
 console.log('Photo Vault 96 tests: 238/238 PASS');
 
 /* Audit fixes: recovery wraps ACTUAL vault KEK and restores a real item */
@@ -323,7 +327,7 @@ console.log('Photo Vault 96 tests: 238/238 PASS');
 
 /* Real-96 fresh approval client + Drive round trip (mock server, coder) */
 {
- const MSR=require('../public/msr96.js');
+ const MSR=R('../public/msr96.js');
  const d1=await MSR.actionDigest('delete','abc.pv96','sultan');
  const d2=await MSR.actionDigest('export','abc.pv96','sultan');
  assert.notEqual(d1,d2); // approval bound to exact action
@@ -347,14 +351,14 @@ console.log('Photo Vault 96 tests: 238/238 PASS');
    fetchImpl:async(url,opts)=>url.endsWith('/api/approval/approve')?{ok:true,json:async()=>({approved:false})}:mockFetch(url,opts)});
  await assert.rejects(()=>refuse.freshApproval('delete','abc.pv96'));
  // Settings keep 96 approval only with username
- const V2=require('../public/vault96.js');
+ const V2=R('../public/vault96.js');
  assert.equal(V2.normalizeSettings({msr96Approval:true}).msr96Approval,false);
  assert.equal(V2.normalizeSettings({msr96Approval:true,msr96Username:' Sultan '}).msr96Username,'sultan');
  assert.match(html,/Require my 96 approval/);assert.match(js,/freshApproval/);
  console.log('msr96 approval tests: 8/8 PASS');
 
  // Drive mock round trip: upload -> list -> download -> delete -> gone
- const Drive=require('../public/drive-sync.js');
+ const Drive=R('../public/drive-sync.js');
  const store=new Map();let seq=0;
  const driveFetch=async(url,opts={})=>{
    if(url.includes('uploadType=multipart')){const id='f'+(++seq);
