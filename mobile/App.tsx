@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { Alert, AppState, Dimensions, FlatList, Image, Modal, Pressable, ScrollView, StyleSheet, Switch, Text, TextInput, View } from 'react-native';
+import { ActivityIndicator, Alert, AppState, Dimensions, FlatList, Image, Modal, Pressable, ScrollView, StyleSheet, Switch, Text, TextInput, View } from 'react-native';
 import { StatusBar } from 'expo-status-bar';
 import * as SecureStore from 'expo-secure-store';
 import * as ImagePicker from 'expo-image-picker';
@@ -111,6 +111,7 @@ export default function App() {
   const [screen, setScreen] = useState<Screen>('welcome');
   const [hasVault, setHasVault] = useState(false);
   const [pin, setPin] = useState('');
+  const [busy, setBusy] = useState(false);
   const [status, setStatus] = useState('Your photos stay on this phone.');
   const [items, setItems] = useState<Item[]>([]);
   const [albums, setAlbums] = useState<Album[]>([{ id: 'family', name: 'Family' }, { id: 'travel', name: 'Travel' }, { id: 'work', name: 'Work' }]);
@@ -145,7 +146,7 @@ export default function App() {
 
   const loadItems = useCallback(async (kek: Uint8Array) => {
     await FileSystem.makeDirectoryAsync(VAULT_DIR, { intermediates: true }).catch(() => {});
-    const names = (await FileSystem.readDirectoryAsync(VAULT_DIR)).filter(n => n.endsWith('.pv96'));
+    const names = (await FileSystem.readDirectoryAsync(VAULT_DIR).catch(() => [] as string[])).filter(n => n.endsWith('.pv96'));
     const loaded: Item[] = [];
     for (const name of names) {
       try {
@@ -174,31 +175,41 @@ export default function App() {
   };
 
   const storeKeys = async (kek: Uint8Array, pinValue: string) => {
+    // Essential first: PIN-wrapped key. If this fails, createVault shows the error.
+    await SecureStore.setItemAsync('pv96-pin-v2', JSON.stringify(createPinRecord(pinValue, kek)));
+    await SecureStore.deleteItemAsync('pv96-pin').catch(() => {});
     // Biometric-bound copy: retrieval itself requires device authentication.
+    // Best-effort only; failure must never block vault creation.
     let bound = true;
     try {
       await SecureStore.setItemAsync('pv96-kek', kekToHex(kek), { requireAuthentication: true, authenticationPrompt: 'Unlock Photo Vault 96' });
     } catch {
-      // Fallback where the device has no enrolled biometrics/secure lock:
-      // no plain key copy is stored; PIN-wrapped copy below is the only route.
       bound = false;
       await SecureStore.deleteItemAsync('pv96-kek').catch(() => {});
     }
-    await SecureStore.setItemAsync('pv96-pin-v2', JSON.stringify(createPinRecord(pinValue, kek)));
-    await SecureStore.deleteItemAsync('pv96-pin').catch(() => {});
     return bound;
   };
 
   const createVault = async () => {
-    if (!/^\d{6,12}$/.test(pin)) { setStatus('Choose a 6 to 12 digit PIN.'); return; }
-    const kek = newKek();
-    const bound = await storeKeys(kek, pin);
-    kekRef.current = kek; setHasVault(true); setPin('');
-    await loadItems(kek); setScreen('home');
-    setStatus(`Vault created. Backup is OFF.${bound ? '' : ' Fingerprint unlock is not available on this device yet; use your PIN.'} If this phone is lost, photos cannot be recovered.`);
+    if (busy) return;
+    if (!/^\d{6,12}$/.test(pin)) { setStatus('Choose a 6 to 12 digit PIN, then tap Create My Vault.'); return; }
+    setBusy(true); setStatus('Creating your vault...');
+    try {
+      await FileSystem.makeDirectoryAsync(VAULT_DIR, { intermediates: true }).catch(() => {});
+      const kek = newKek();
+      const bound = await storeKeys(kek, pin);
+      kekRef.current = kek; setHasVault(true); setPin('');
+      await loadItems(kek); setScreen('home');
+      setStatus(`Vault created. Backup is OFF.${bound ? '' : ' Fingerprint unlock is not available on this device yet; use your PIN.'} If this phone is lost, photos cannot be recovered.`);
+    } catch (e: any) {
+      const msg = `Vault could not be created: ${e?.message || 'unknown error'}. Try again.`;
+      setStatus(msg); Alert.alert('Photo Vault 96', msg);
+    } finally { setBusy(false); }
   };
 
   const unlockWithPin = async () => {
+    if (busy) return; setBusy(true);
+    try {
     const lockRaw = await SecureStore.getItemAsync('pv96-lockout').catch(() => null);
     const lockState = lockRaw ? JSON.parse(lockRaw) : { failures: 0, until: 0 };
     if (Date.now() < lockState.until) { setStatus(`Too many tries. Wait ${Math.ceil((lockState.until - Date.now()) / 1000)} seconds.`); return; }
@@ -217,6 +228,8 @@ export default function App() {
     kekRef.current = kek; setPin('');
     await reconcileJournalWithKey(kek); await loadItems(kek); setScreen('home');
     setStatus('Vault unlocked. Works without internet.');
+    } catch (e: any) { const msg = `Unlock failed: ${e?.message || 'unknown error'}`; setStatus(msg); Alert.alert('Photo Vault 96', msg); }
+    finally { setBusy(false); }
   };
 
   const unlockBiometric = async () => {
@@ -364,8 +377,12 @@ export default function App() {
         <Text style={styles.sub}>Your photos · Our security</Text>
         <Text style={styles.h2}>{hasVault ? 'Unlock your vault' : 'Your private world.'}</Text>
         <Text style={styles.body}>Protected on this phone. Works without internet. Backup is OFF unless you turn it on.</Text>
-        <TextInput value={pin} onChangeText={setPin} keyboardType="number-pad" secureTextEntry maxLength={12} placeholder={hasVault ? 'Enter PIN' : 'Create 6-12 digit PIN'} placeholderTextColor="#8aa393" style={styles.input} />
-        <Pressable style={styles.primary} onPress={hasVault ? unlockWithPin : createVault}><Text style={styles.primaryText}>{hasVault ? 'Unlock My Vault' : 'Create My Vault'}</Text></Pressable>
+        <Text style={styles.pinLabel}>{hasVault ? 'Enter your PIN' : 'Create a PIN (6 to 12 digits)'}</Text>
+        <TextInput value={pin} onChangeText={t => setPin(t.replace(/[^0-9]/g, ''))} keyboardType="number-pad" secureTextEntry maxLength={12} placeholder={hasVault ? 'PIN' : '6-12 digit PIN'} placeholderTextColor="#8aa393" style={styles.input} editable={!busy} />
+        <Pressable style={[styles.primary, busy && styles.primaryBusy]} disabled={busy} onPress={hasVault ? unlockWithPin : createVault}>
+          {busy ? <ActivityIndicator color="#04150c" /> : <Text style={styles.primaryText}>{hasVault ? 'Unlock My Vault' : 'Create My Vault'}</Text>}
+        </Pressable>
+        {busy && <Text style={styles.status}>Please wait...</Text>}
         {hasVault && <Pressable style={styles.secondary} onPress={unlockBiometric}><Text style={styles.secondaryText}>Use fingerprint / face</Text></Pressable>}
         <Text style={styles.status}>{status}</Text>
       </ScrollView>
@@ -457,6 +474,8 @@ const styles = StyleSheet.create({
   h2: { color: '#fff', fontSize: 26, fontWeight: '700' },
   body: { color: '#c4d2c9', fontSize: 15 },
   status: { color: '#9aaa9f', textAlign: 'center', padding: 12 },
+  pinLabel: { color: '#fff', fontWeight: '700', fontSize: 15 },
+  primaryBusy: { opacity: 0.6 },
   input: { backgroundColor: '#111b15', borderColor: '#294333', borderWidth: 1, borderRadius: 12, color: '#fff', padding: 14 },
   primary: { backgroundColor: GREEN, borderRadius: 12, padding: 15, alignItems: 'center' },
   primaryText: { color: '#04150c', fontWeight: '800', fontSize: 16 },
