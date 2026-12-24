@@ -2,6 +2,7 @@
 <html lang="en" data-bs-theme="dark">
 <head>
 <meta charset="utf-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' https://cdn.jsdelivr.net https://accounts.google.com; style-src 'self' https://cdn.jsdelivr.net 'unsafe-inline'; img-src 'self' data: blob:; media-src 'self' blob:; font-src 'self' data:; connect-src 'self' https://msr4096.com https://www.googleapis.com https://accounts.google.com; frame-src https://accounts.google.com; worker-src 'self' blob:; manifest-src 'self'; object-src 'none'; base-uri 'self'; form-action 'self'">
 <meta name="referrer" content="no-referrer">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Photo Vault 96 — Your photos. Only on your device.</title>
@@ -54,7 +55,7 @@
   <section class="hero">
     <div class="row g-3">
       <div class="col-12">
-        <h1>Your photos. Your vault.</h1>
+        <h2>Your photos. Your vault.</h2>
         <p>Your photos · Our security. Your private photos and videos, protected in your own vault.</p>
       </div>
       <div class="col-12 col-md-6"><div class="status-box h-100"><strong>Vault protection</strong><span id="securityStatus">Locked until you unlock it</span></div></div>
@@ -143,10 +144,10 @@
   </div>
   <button id="viewerClose" class="btn btn-warning">Close</button>
 </dialog>
-<dialog id="pinDialog" aria-label="PIN"><h2 id="pinTitle">Enter your PIN</h2><p id="pinText">Your vault works without internet.</p><input id="pinInput" class="form-control" type="password" autocomplete="off" maxlength="128" aria-label="PIN or passphrase" placeholder="8 to 12 numbers or passphrase"><p id="pinError" role="alert"></p><button id="pinSubmit" class="btn btn-warning">Continue</button> <button id="pinCancel" class="btn btn-outline-light">Cancel</button></dialog>
+<dialog id="pinDialog" aria-label="PIN"><h2 id="pinTitle">Enter your PIN</h2><p id="pinText">Your vault works without internet.</p><input id="pinInput" class="form-control" type="password" data-96-purpose="local-pin" autocomplete="off" maxlength="128" aria-label="PIN or passphrase" placeholder="8 to 12 numbers or passphrase"><p id="pinError" role="alert"></p><button id="pinSubmit" class="btn btn-warning">Continue</button> <button id="pinCancel" class="btn btn-outline-light">Cancel</button></dialog>
 <dialog id="gate" aria-label="Confirm it is you"><h2>Confirm it is you</h2><p id="gateText">Please confirm to continue.</p><button id="gateApprove" class="btn btn-warning">Confirm</button> <button id="gateCancel" class="btn btn-outline-light">Cancel</button></dialog>
 <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/js/bootstrap.bundle.min.js"></script>
 <script src="https://accounts.google.com/gsi/client" async defer></script>
-<script src="config.js"></script><script src="drive96.js"></script><script src="drive-sync.js"></script><script src="vault96.js"></script><script src="msr96.js"></script><script src="shared-96-auth.js"></script><script src="app.js"></script>
+<script src="config.js"></script><script src="drive96.js"></script><script src="drive-sync.js"></script><script src="vault96.js"></script><script src="auth96.js"></script><script src="msr96.js"></script><script src="shared-96-auth.js"></script><script src="app.js"></script>
 </body>
 </html>
