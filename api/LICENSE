@@ -1,0 +1,44 @@
+MSR 4096 Public Package Licence
+===============================
+
+Copyright (c) 2026 MSR 4096. All rights reserved.
+
+This package is the public client and contract for Photo Vault 96 only.
+The private protection core, any secret formula, and all customer
+data are NOT included, NOT licensed, and never published here.
+
+1. Personal tier - FREE
+   One natural person may try and use this public package for their
+   own personal use, free of charge. One person only: this grant does
+   not cover a team, a company, client work, or a hosted service.
+
+2. Company tier - USD 499 per month
+   Use by or for a company, team, or commercial product requires a
+   paid Company licence at USD 499 per month.
+
+3. Enterprise tier - from USD 4,999 per month
+   Enterprise use, including large-scale, regulated, embedded, or
+   white-label use, requires an Enterprise licence starting at
+   USD 4,999 per month, agreed in writing.
+
+4. Payment is not live yet
+   Payment is not live at the time of this package. Until payment and
+   licence issuing are live, Company and Enterprise use requires prior
+   written permission. Personal free use under section 1 needs no
+   payment and no permission.
+
+5. Restrictions
+   You may not redistribute, sublicense, sell, or publish this package
+   or a modified copy of it as your own product. You may not remove
+   this licence or the honest-status notices. Nothing here grants any
+   right to the private core, to any secret, or to customer data.
+
+6. Honest status and no warranty
+   This package reports productionReady: false. It is provided "as is",
+   without warranty of any kind. Do not rely on it to protect real
+   customer data until a production-ready release is announced after
+   the required device test and independent review.
+
+7. Customer data rule
+   Customer data never stays readable with us. Any use of this package
+   must keep customer data sealed under the customer's own protection.
